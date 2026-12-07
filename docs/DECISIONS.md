@@ -1,0 +1,364 @@
+# Architecture Decision Records - NSS Officer Desk
+
+Status: **Blueprint.** These ADRs record current decisions, assumptions and open
+choices. Add a new ADR rather than silently changing an accepted one.
+
+Format: context, decision, consequences, status.
+
+---
+
+## ADR-001 - Keep the existing Lit/Material 3 scaffold
+
+**Context:** The recommended default for a new project was Vite + React +
+TypeScript. The repository already contains a working Vite 8 + TypeScript 5.9 +
+Lit 3 + `@material/web` scaffold with strict checking, tests, CI and a verified
+offline PWA build.
+
+**Decision:** Keep the existing scaffold. Add the domain, data and shared layers
+around it. Do not rewrite in React for its own sake.
+
+**Consequences:** UI work uses Lit custom elements and small HTML render
+functions. A framework change requires a new ADR and a migration plan. The demo
+task feature is not the domain storage pattern.
+
+**Status:** Accepted.
+
+---
+
+## ADR-002 - Use IndexedDB through Dexie for all domain data
+
+**Context:** Student, attendance, plan, activity and financial records need
+transactions, indexes, schema migrations and substantially more space than
+`localStorage`.
+
+**Decision:** Use Dexie as the typed IndexedDB wrapper. Use explicit schema
+versions and test migrations. `localStorage` is only for non-sensitive UI
+preferences such as theme.
+
+**Consequences:** The demo task store must not be extended into the domain. All
+multi-record writes run in transactions and success is reported only after
+commit.
+
+**Status:** Accepted. Dependency to be added in M1.
+
+---
+
+## ADR-003 - Integer minutes, integer paise and date-only strings
+
+**Context:** Binary floating-point accumulation causes incorrect hours and money
+totals. Timezone parsing can shift attendance dates.
+
+**Decision:**
+
+- Durations are whole minutes; decimal-hour input is normalized once.
+- Money is integer paise; rupee input is parsed once.
+- Attendance, session, meeting and academic dates are `YYYY-MM-DD` date-only
+  strings.
+- Audit timestamps are separate ISO-8601 instants.
+
+**Consequences:** All arithmetic is integer arithmetic. Conversion and display
+helpers live in one shared module. No feature may store float rupees or float
+hours.
+
+**Status:** Accepted.
+
+---
+
+## ADR-004 - Split stable student identity from yearly enrolment
+
+**Context:** A student's grade/stream changes between Plus One and Plus Two, but
+past attendance and reports must not change.
+
+**Decision:** `Student` holds stable identity fields. `StudentEnrollment` holds
+academic year, batch, grade, stream and status.
+
+**Consequences:** Current grade never rewrites history. Completing a batch changes
+the enrolment status, not the student or historical records.
+
+**Status:** Accepted.
+
+---
+
+## ADR-005 - Prescribed activities are user-supplied, read-only records
+
+**Context:** Prescribed NSS definitions and targets are controlled externally. The
+app must not invent official rules or targets, but must protect prescribed
+records from editing.
+
+**Decision:** Prescribed `ActivityDefinition` records are supplied by the officer
+through configuration/import and are read-only in UI and repository. Custom
+definitions are editable and labelled. The exact import format is unresolved.
+
+**Consequences:** No prescribed target or definition is hard-coded into the app.
+Tests must prove that prescribed records cannot be renamed, deleted, retyped or
+retargeted. The app may ship an empty prescribed list until the officer supplies
+one.
+
+**Status:** Accepted; import format pending.
+
+---
+
+## ADR-006 - Parent and child activity hours are intentionally double-counted
+
+**Context:** A main event and its subactivities each have their own type and
+duration. The officer needs both the event-level and subactivity-level effort.
+
+**Decision:** Count main activity sessions and subactivity sessions separately in
+activity-type totals. Never deduplicate parent and child hours. Label the rule in
+reports.
+
+**Consequences:** The same event can contribute to multiple activity types through
+its children. Reports must explain the counting rule so totals are auditable.
+
+**Status:** Accepted.
+
+---
+
+## ADR-007 - Keep activity hours, student activity hours and meeting hours separate
+
+**Context:** Mixing event effort with student attendance credit would overstate
+both and break the audit meaning of the plan.
+
+**Decision:** Activity/plan hours come from sessions (plus explicit linked meeting
+contributions). Per-student activity hours come only from Present subactivity
+attendance. Meeting student hours come only from present meeting attendance with
+an explicit duration and award flag. Never display one combined volunteer total.
+
+**Consequences:** Separate calculators, separate report sections and explicit
+labels. Editing attendance never changes activity totals.
+
+**Status:** Accepted.
+
+---
+
+## ADR-008 - One funding category per main event; children inherit
+
+**Context:** Funding categories are classifications, not bank accounts. Mixing
+categories inside one event would make reports ambiguous.
+
+**Decision:** Store one funding category on a main activity. Subactivities inherit
+it and cannot override an assigned parent. Unlinked transactions may still carry
+a category.
+
+**Consequences:** A transaction linked to a child resolves the parent category.
+Validation rejects conflicting child overrides. The four categories are fixed for
+v1; changing that needs a new ADR.
+
+**Status:** Accepted.
+
+---
+
+## ADR-009 - Do not store or present an account balance
+
+**Context:** The officer needs incoming/outgoing tracking, not a bank
+reconciliation system. A stored opening balance or inferred running balance would
+be presented as authoritative without bank data.
+
+**Decision:** Store transactions only. Reports show incoming totals, outgoing
+totals, category totals and itemized entries. A difference may be shown only as a
+derived "net recorded flow", never as a bank balance.
+
+**Consequences:** No opening-balance onboarding, no balance field, no
+reconciliation claim.
+
+**Status:** Accepted.
+
+---
+
+## ADR-010 - Correct posted finance with reversal plus replacement
+
+**Context:** Silent edits or hard deletes destroy auditability.
+
+**Decision:** A posted transaction is never silently overwritten or hard-deleted.
+Post an opposite-direction reversal entry with a positive amount referencing the
+original, then post a replacement entry. Record reason, correction date and
+reference. No negative amounts are stored. "Corrected" is derived from the
+reversal reference; the original row is unchanged.
+
+**Consequences:** All ledger rows, including reversals, are included in totals so
+the corrected set nets correctly. An audit view shows the full trail. A normal
+view may group a corrected pair only with a clear label and must not change
+totals.
+
+**Status:** Accepted.
+
+---
+
+## ADR-011 - PWA installation and hosting are unresolved
+
+**Context:** Service workers and standard PWA installation generally require
+HTTPS or localhost. The officer's phone OS/browser and acceptable install method
+are unknown. An HTTP LAN URL or `file://` path is not a reliable install strategy.
+
+**Decision:** Do not guess, deploy, host, publish or add a native wrapper. Ask for
+the phone OS/browser and present options:
+
+1. HTTPS static hosting with explicit approval (static files only; data remains
+   on-device).
+2. A local/native wrapper if strict local packaging is required (requires
+   approval and extra toolchain).
+3. Localhost for development only.
+
+**Consequences:** The app remains buildable and testable locally. Installation
+verification is part of M8 and depends on the user's answer. Hosting static files
+must be explained as distinct from sending application data to a server.
+
+**Status:** Open / blocked on user input.
+
+---
+
+## ADR-012 - Dashboards and reports share domain calculations
+
+**Context:** Separate reporting code would drift from the dashboard and produce
+unauditable totals.
+
+**Decision:** All totals come from pure functions in `src/domain`. Reports and
+dashboards pass explicit filters into those functions.
+
+**Consequences:** Tests can verify one calculation source. Components cannot
+contain ad-hoc totals. Applied filters must appear in exports.
+
+**Status:** Accepted.
+
+---
+
+## ADR-013 - Keep hash routing
+
+**Context:** The app must work from a static build and offline without server
+rewrites.
+
+**Decision:** Keep the existing `#/...` hash router unless a concrete limitation
+appears.
+
+**Consequences:** Deep links work from static hosting and cached navigation.
+Feature routes are added to the central route table.
+
+**Status:** Accepted.
+
+---
+
+## ADR-014 - Backup is a versioned, validated full snapshot
+
+**Context:** Manual backup is useful but not a hard MVP blocker. A bad restore
+must not silently destroy data.
+
+**Decision:** If implemented, export a versioned JSON file containing all
+IndexedDB tables plus metadata/app schema version. Validate shape and referential
+integrity before restore, show a preview with counts, and require an explicit
+choice between replace and merge. Never silently overwrite.
+
+**Consequences:** Restore is a deliberate, confirmed operation. Backup is not a
+substitute for automatic sync, which is out of scope. Whether backup ships in M8
+or later is unresolved.
+
+**Status:** Proposed; optional.
+
+---
+
+## ADR-015 - Export library selection is deferred to M7
+
+**Context:** PDF and Excel support must work offline, support Unicode and mobile
+downloads, remain maintained and fit the bundle budget.
+
+**Decision:** Do not add export libraries in M0-M6. In M7 evaluate maintained,
+locally bundled options (for example an ExcelJS-style workbook writer and a PDF
+library with table support such as pdf-lib or jsPDF + autotable), then record the
+choice in a new ADR.
+
+**Consequences:** No speculative dependency. `npm run verify` must still report
+zero remote origins and keep the bundle within a documented size budget after the
+choice.
+
+**Status:** Pending M7.
+
+---
+
+## ADR-016 - No authentication in the first release
+
+**Context:** One officer uses one phone; no login/PIN gate is required.
+
+**Decision:** Do not build accounts, roles, PIN or password gates. Treat device
+and browser-profile access as the security boundary.
+
+**Consequences:** Anyone with the unlocked device/browser profile can read data.
+Document this in the privacy guidance and rely on device security plus manual
+backup. A future login needs a new ADR.
+
+**Status:** Accepted.
+
+---
+
+## ADR-017 - No fake real-world seed data
+
+**Context:** Demo students, attendance, funds or completions could be mistaken for
+real records and corrupt reports.
+
+**Decision:** Do not seed fake real students, attendance, fund transactions or
+activity completions. If development demo data is needed, mark it unmistakably
+and provide a one-step removal path.
+
+**Consequences:** Tests use fixtures, not production seed data. An empty first run
+is valid and expected.
+
+**Status:** Accepted.
+
+---
+
+## ADR-018 - Semantic versioning for local releases
+
+**Context:** The project needs clear milestone releases without publishing to a
+package registry.
+
+**Decision:** Use semantic versioning in `package.json`; `0.x` while incomplete,
+`1.0.0` after M8 acceptance. Tags/releases are local unless the user approves
+otherwise.
+
+**Consequences:** `__APP_VERSION__` and the settings screen expose the version.
+Milestone versions are listed in `docs/ROADMAP.md`.
+
+**Status:** Accepted.
+
+---
+
+## ADR-019 - Meeting plan contribution must be explicit
+
+**Context:** A meeting can be linked to an activity/session, but silently adding
+its duration could duplicate an existing session's plan hours.
+
+**Decision:** A meeting contributes to plan hours only when it is linked, has a
+duration and `contributesToPlan` is explicitly true. Student hours require a
+duration and `awardsStudentHours = true`. The UI and reports show both flags.
+
+**Consequences:** Linking alone cannot silently change plan totals. If a meeting
+is merely attendance for an existing session, leave it unlinked or set
+`contributesToPlan = false`.
+
+**Status:** Accepted.
+
+---
+
+## Assumptions to validate with the officer
+
+1. Academic-year labels and start/end dates are supplied, not inferred from a
+   calendar year.
+2. One action plan per academic year is sufficient.
+3. Each actual activity/subactivity may optionally link to one plan definition;
+   unlinked session hours still count toward the activity-type total.
+4. Two concurrent batches can be represented by year/batch enrolment rows; no
+   group/team assignment is needed.
+5. The four funding categories are sufficient for v1.
+6. The three seeded expense categories are sufficient as a starting set and may
+   be extended.
+7. The officer will provide prescribed activity definitions and targets in a
+   format agreed during M2.
+8. Manual backup/restore can ship after the core records and reports if needed.
+
+## Unresolved choices
+
+- Phone OS/browser and the first installation method (ADR-011).
+- Exact import format for prescribed definitions and targets (ADR-005).
+- Final PDF/Excel libraries and bundle budget (ADR-015).
+- Backup/restore replace-vs-merge UX and whether it is required for 1.0.0
+  (ADR-014).
+- Whether the current demo task feature is removed in M1 or kept as a clearly
+  marked development extra.
