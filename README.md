@@ -5,11 +5,12 @@ A local-first, offline-first progressive web app for one National Service Scheme
 activities, students, attendance, hours, funds, expenses and auditable reports on
 a phone.
 
-> **Status: M1 app foundation complete (`0.2.0`). Domain modules are not
-> implemented yet.** The app now has typed IndexedDB/Dexie storage, an editable
-> unit profile, navigation placeholders for every planned module and a verified
-> offline app shell. It does **not** yet record students, attendance, activities
-> or finance. Do not treat the placeholder screens as finished features.
+> **Status: M2 academic years and action plans complete (`0.3.0`).** Later domain
+> modules are not implemented yet. The app now has typed IndexedDB/Dexie storage,
+> an editable unit profile, academic years, annual action plans with prescribed and
+> custom definitions, targets and dashboard progress, plus a verified offline app
+> shell. It does **not** yet record activities, students, attendance or finance.
+> Do not treat the placeholder screens as finished features.
 
 ## What the finished app will do
 
@@ -34,7 +35,7 @@ Milestones: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 Decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md).
 Agent instructions: [`AGENTS.md`](AGENTS.md).
 
-## Current M1 foundation
+## Current implementation (through M2)
 
 | Concern | Choice |
 | --- | --- |
@@ -43,7 +44,7 @@ Agent instructions: [`AGENTS.md`](AGENTS.md).
 | UI | Lit 3 + `@material/web` 2.5 (Material 3) |
 | Routing | Dependency-free hash router (`#/...`) |
 | PWA | `vite-plugin-pwa` + Workbox full-shell precache |
-| Persistence | Dexie 4 + IndexedDB, schema version 2 |
+| Persistence | Dexie 4 + IndexedDB, schema version 3 |
 | Validation | Zod at form and IndexedDB-row boundaries |
 | Unit tests | Vitest + `fake-indexeddb` for Dexie/migration tests |
 | Browser test | Playwright (installed Chrome) for shell, navigation, persistence and offline reopen |
@@ -58,9 +59,8 @@ Implemented in M1:
 - Editable unit profile: school name, NSS unit number, Programme Officer name and
   an optional report-header note. Saves are reported only after the IndexedDB
   transaction commits.
-- Navigation placeholders for Dashboard, Action Plan, Activities, Students,
-  Attendance, Finance, Reports and Settings. Primary destinations are on the
-  bottom navigation; the rest sit behind **More**.
+- Navigation placeholders for every module that is still planned. Primary
+  destinations are on the bottom navigation; the rest sit behind **More**.
 - Persistent-storage request, quota display and honest denial/unsupported states.
 - Visible online/offline shell status, service-worker update prompt and install
   guidance.
@@ -69,6 +69,25 @@ Implemented in M1:
 - Installable 192/512 any + maskable icons, Apple touch icon and shortcuts.
 - Workbox service worker that precaches the complete app shell and works after
   the network is switched off (production build only).
+
+Implemented in M2:
+
+- Academic years with an explicit user-supplied label and start/end dates. One
+  year is active at a time; older years stay readable as archived history.
+- One annual action plan per year with integer-minute targets for Orientation,
+  Community Service and Campus Activities.
+- Decimal-hour input converted once to whole minutes; display stays in hours.
+- Prescribed plan definitions imported from JSON supplied by the programme office.
+  They are read-only and re-importing an existing key never changes it.
+- Custom plan definitions that are editable and visibly labelled custom, with an
+  optional individual target.
+- Copy-forward creates independent plan and definition records and never mutates
+  the source year.
+- Archived years are read-only until the officer explicitly reopens one with a
+  stored correction reason.
+- Dashboard and action-plan progress come from one shared domain calculator.
+  Session hours arrive in M3, so completed hours are 0 h until then.
+- Dexie schema v3 with a tested v2 -> v3 migration.
 
 ## Requirements
 
@@ -192,7 +211,7 @@ src/
   app/                     # <nss-app> shell, navigation, hash route table
   data/                    # Dexie schema, migrations, repositories, Zod schemas
   domain/                  # pure domain types and rules
-  features/                # dashboard, settings, more and module placeholders
+  features/                # dashboard, action-plan, settings, more and placeholders
   pwa/                     # service-worker registration and storage status
   shared/                  # icons, theme, formatting and escaping helpers
   styles/                  # M3 tokens + app CSS
@@ -214,10 +233,10 @@ docs/                      # product, domain, architecture, roadmap, ADRs
 
 ## Next milestone
 
-M1 is complete. The next milestone is **M2 - Academic years and annual action
-plans** on `feature/m2-action-plans`: explicit academic years, one action plan per
-year, copy-forward without mutating the source, fixed activity-type targets,
-read-only prescribed definitions and editable custom definitions.
+M2 is complete. The next milestone is **M3 - Activities, subactivities and
+sessions** on `feature/m3-activities-sessions`: two-level activities, dated
+sessions and parent/child activity-hour totals that feed the existing plan
+progress calculator.
 
-Versioning follows semantic versioning. M1 is `0.2.0`; M2 targets `0.3.0`, and
+Versioning follows semantic versioning. M1 is `0.2.0`, M2 is `0.3.0`, and
 `1.0.0` is reserved for the M8 release after phone installation is verified.

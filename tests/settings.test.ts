@@ -130,7 +130,7 @@ describe('settings repository', () => {
 });
 
 describe('Dexie schema migration', () => {
-  it('keeps v1 fixture data when upgrading to v2', async () => {
+  it('keeps v1 fixture data when upgrading to the current schema', async () => {
     const name = `nss-migration-${crypto.randomUUID()}`;
     databaseNames.push(name);
 
@@ -154,11 +154,12 @@ describe('Dexie schema migration', () => {
     openDatabases.push(db);
     const repository = createSettingsRepository(db);
 
-    expect(db.verno).toBe(2);
+    expect(db.verno).toBe(3);
     await expect(repository.load()).resolves.toEqual(fixture);
     await expect(db.meta.get('schemaVersion')).resolves.toMatchObject({
       key: 'schemaVersion',
-      value: '2',
+      value: '3',
     });
+    await expect(db.academicYears.count()).resolves.toBe(0);
   });
 });

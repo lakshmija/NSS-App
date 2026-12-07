@@ -1,7 +1,8 @@
 # Roadmap - NSS Officer Desk
 
-Status: **M1 complete (`0.2.0`).** The app foundation, local data and PWA shell
-are implemented. M2 is the next milestone. Domain features remain placeholders.
+Status: **M2 complete (`0.3.0`).** Academic years and annual action plans are
+implemented. Activities, students, attendance, finance and reports remain
+placeholders.
 
 ## Delivery rules
 
@@ -21,7 +22,7 @@ are implemented. M2 is the next milestone. Domain features remain placeholders.
 
 ## Version plan
 
-M0 shipped the scaffold at `0.1.0`; M1 is `0.2.0`. Versions are local
+M0 shipped the scaffold at `0.1.0`; M1 is `0.2.0`; M2 is `0.3.0`. Versions are local
 application releases, not npm publications.
 
 | Milestone | Version | Meaning |
@@ -151,18 +152,50 @@ definitions and targets, and show plan progress.
 
 **Acceptance criteria:**
 
-- A prescribed definition cannot be renamed, deleted, retyped or retargeted
+- [x] A prescribed definition cannot be renamed, deleted, retyped or retargeted
   through UI or repository APIs.
-- A custom definition can be created, edited and is visibly custom.
-- Copying a year preserves all source records exactly and creates independent
+- [x] A custom definition can be created, edited and is visibly custom.
+- [x] Copying a year preserves all source records exactly and creates independent
   destination records.
-- Dashboard totals come from domain functions and match a fixture calculation.
-- Historical years remain readable.
+- [x] Dashboard totals come from domain functions and match a fixture calculation.
+- [x] Historical years remain readable.
+- [x] `npm run verify` passes.
 
 **Tests:** prescribed immutability, plan copy isolation, type/definition
 progress, decimal-hour conversion, year history.
 
 **Version:** `0.3.0`
+
+**Completion evidence (2026-12-07):**
+
+- Dexie schema v3 adds `academicYears`, `actionPlans` and `activityDefinitions`
+  with a tested v2 -> v3 upgrade that preserves the unit profile.
+- Academic years require an explicit label and start/end dates. Exactly one year
+  is active; creating or reopening a year archives the previously active year.
+  Archived years stay readable and reject year, target, definition and import
+  writes through the repository until an explicit reopen records a correction
+  reason (ADR-021).
+- Plan copy creates new year/plan/definition IDs and new timestamps while the
+  source records remain byte-for-byte unchanged (repository test).
+- Prescribed definitions import from the user-supplied JSON format in ADR-021.
+  Existing keys are skipped, never updated, and committed in one transaction.
+  Repository tests prove renaming, retyping, retargeting and deletion fail with
+  `prescribed-locked`.
+- Custom definitions are editable and labelled `Custom` in the UI.
+- Targets accept decimal hours, round once to whole minutes and display as hours.
+  Completed hours come from the shared `buildPlanProgress` domain calculator,
+  which already accepts parent and child session contributions without
+  deduplication. Sessions arrive in M3, so completed hours are 0 h in M2.
+- `npm run lint` - passed.
+- `npm run typecheck` - passed.
+- `npm test` - 9 files, 59 tests passed, including prescribed immutability, plan
+  copy isolation, progress fixtures, decimal-hour conversion, year history and
+  v1 -> v3 / v2 -> v3 migrations.
+- `npm run build` - passed; production PWA audit passed with zero remote origins.
+- `npm run test:e2e` - Playwright journey covers year creation, type targets,
+  custom activity, prescribed import, plan copy, archived read-only state,
+  dashboard progress and offline reload.
+- Limitation: real phone installation remains unverified (ADR-011).
 
 ## M3 - Activities, subactivities and sessions
 
@@ -371,7 +404,8 @@ on the officer's phone.
 
 ## Recommended immediate next milestone
 
-M1 is complete and merged locally. Implement **M2 - Academic years and annual
-action plans** on `feature/m2-action-plans`. Do not start students, attendance or
-finance until M2's year/plan history, prescribed-definition protection and
-copy-forward rules are stable.
+M2 is complete and merged locally. Implement **M3 - Activities, subactivities and
+sessions** on `feature/m3-activities-sessions`, including the parent/child
+session contributions that `buildPlanProgress` already accepts. Do not start
+students, attendance or finance until M3's session model and activity-hour rules
+are stable.

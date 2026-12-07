@@ -1,7 +1,6 @@
 import type { IconName } from '../../shared/icons';
 
 export type ModuleRoute =
-  | 'action-plan'
   | 'activities'
   | 'students'
   | 'attendance'
@@ -18,20 +17,6 @@ export interface ModulePlaceholder {
 }
 
 export const MODULE_PLACEHOLDERS: Record<ModuleRoute, ModulePlaceholder> = {
-  'action-plan': {
-    route: 'action-plan',
-    title: 'Action Plan',
-    icon: 'assignment',
-    milestone: 'M2',
-    summary:
-      'Academic years, the annual plan, prescribed and custom definitions, and targets.',
-    bullets: [
-      'Create explicit academic years with start and end dates.',
-      'Copy a prior year plan without changing the source.',
-      'Keep prescribed definitions read-only and label custom ones.',
-      'Enter decimal-hour targets, stored as whole minutes.',
-    ],
-  },
   activities: {
     route: 'activities',
     title: 'Activities',

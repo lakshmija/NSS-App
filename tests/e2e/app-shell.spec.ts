@@ -5,7 +5,20 @@ const SCHOOL_NAME = 'Government Higher Secondary School';
 const UNIT_NUMBER = 'Unit 42';
 const OFFICER_NAME = 'A. Programme Officer';
 
-test('shell loads, navigation works, settings persist and the app reopens offline', async ({
+const prescribedImport = {
+  version: 1,
+  definitions: [
+    {
+      key: 'orientation-induction',
+      name: 'Induction Programme',
+      activityType: 'orientation',
+      targetHours: 4,
+      description: 'Supplied by the programme office',
+    },
+  ],
+};
+
+test('shell loads, action plans persist and the app reopens offline', async ({
   page,
   context,
 }) => {
@@ -35,8 +48,120 @@ test('shell loads, navigation works, settings persist and the app reopens offlin
   const nav = page.locator('.nav-bar');
 
   await nav.getByRole('button', { name: 'Plan' }).click();
-  await expect(page.getByTestId('placeholder-action-plan')).toBeVisible();
-  await expect(page.getByText('Planned · M2')).toBeVisible();
+  await expect(page.getByTestId('action-plan-page')).toBeVisible();
+  await expect(
+    page.getByText('No academic year exists yet.'),
+  ).toBeVisible();
+
+  await page
+    .locator('md-outlined-text-field[name="label"] input')
+    .fill('2026-27');
+  await page
+    .locator('md-outlined-text-field[name="startDate"] input')
+    .fill('2026-06-01');
+  await page
+    .locator('md-outlined-text-field[name="endDate"] input')
+    .fill('2027-05-31');
+  await page.getByTestId('create-year-submit').click();
+  await expect(page.locator('[data-plan-status]')).toContainText(
+    'Created academic year 2026-27.',
+  );
+  await expect(page.getByTestId('year-card')).toContainText('2026-27');
+  await expect(page.getByTestId('year-card')).toContainText('Active');
+
+  await page
+    .locator('md-outlined-text-field[name="orientation"] input')
+    .fill('10');
+  await page
+    .locator('md-outlined-text-field[name="community_service"] input')
+    .fill('20');
+  await page
+    .locator('md-outlined-text-field[name="campus_activities"] input')
+    .fill('5');
+  await page.getByTestId('save-type-targets').click();
+  await expect(page.locator('[data-plan-status]')).toContainText(
+    'Plan targets saved.',
+  );
+  await expect(page.locator('.progress-row__value').first()).toContainText(
+    '0 h / 10 h',
+  );
+
+  await page.getByTestId('start-add-custom').click();
+  await page
+    .locator('md-outlined-text-field[name="name"] input')
+    .fill('Campus Clean-up');
+  await page.locator('select[name="activityType"]').selectOption(
+    'community_service',
+  );
+  await page
+    .locator('md-outlined-text-field[name="targetHours"] input')
+    .fill('6');
+  await page
+    .locator('md-outlined-text-field[name="description"] input')
+    .fill('Local custom clean-up');
+  await page.getByTestId('save-custom-definition').click();
+  await expect(page.locator('[data-plan-status]')).toContainText(
+    'Custom activity added.',
+  );
+  await expect(page.getByRole('heading', { name: 'Campus Clean-up' })).toBeVisible();
+
+  await page
+    .locator('.disclosure__summary')
+    .filter({ hasText: 'Import prescribed definitions' })
+    .click();
+  await page
+    .locator('#prescribed-json')
+    .fill(JSON.stringify(prescribedImport, null, 2));
+  await page.getByTestId('import-prescribed-submit').click();
+  await expect(page.locator('[data-plan-status]')).toContainText(
+    'Imported 1 prescribed definition.',
+  );
+  await expect(page.getByRole('heading', { name: 'Induction Programme' })).toBeVisible();
+  await expect(page.getByText('Read-only').first()).toBeVisible();
+
+  await page
+    .locator('.disclosure__summary')
+    .filter({ hasText: 'Create academic year' })
+    .click();
+  await page
+    .locator('#create-year-form md-outlined-text-field[name="label"] input')
+    .fill('2027-28');
+  await page
+    .locator('#create-year-form md-outlined-text-field[name="startDate"] input')
+    .fill('2027-06-01');
+  await page
+    .locator('#create-year-form md-outlined-text-field[name="endDate"] input')
+    .fill('2028-05-31');
+  await page.locator('#copy-from-year').selectOption({ index: 1 });
+  await page.getByTestId('create-year-submit').click();
+  await expect(page.locator('[data-plan-status]')).toContainText(
+    'Created academic year 2027-28.',
+  );
+  await expect(page.getByTestId('year-card')).toContainText('2027-28');
+  await expect(page.getByTestId('year-card')).toContainText('Active');
+  await expect(page.getByRole('heading', { name: 'Campus Clean-up' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Induction Programme' })).toBeVisible();
+
+  // Creating a year archives the previous one. Archived years stay readable but
+  // offer no edit controls until the explicit reopen-with-reason flow.
+  await page
+    .getByTestId('plan-year-select')
+    .selectOption({ label: '2026-27 · archived' });
+  await expect(page.getByText('This year is archived')).toBeVisible();
+  await expect(page.getByText('Read-only targets')).toBeVisible();
+  await expect(page.getByTestId('type-targets-form')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Campus Clean-up' })).toBeVisible();
+  await page.getByRole('button', { name: 'Reopen for correction' }).click();
+  await expect(page.locator('form[data-plan-form="reopen-year"]')).toBeVisible();
+  await expect(
+    page.locator('md-outlined-text-field[name="reason"] input'),
+  ).toBeVisible();
+  await page.locator('[data-plan-action="cancel-reopen-year"]').click();
+
+  await page
+    .getByTestId('plan-year-select')
+    .selectOption({ label: '2027-28 · active' });
+  await expect(page.getByTestId('year-card')).toContainText('2027-28');
 
   await nav.getByRole('button', { name: 'Activities' }).click();
   await expect(page.getByTestId('placeholder-activities')).toBeVisible();
@@ -115,9 +240,16 @@ test('shell loads, navigation works, settings persist and the app reopens offlin
   ).toHaveValue(SCHOOL_NAME);
   await expect(page.getByTestId('status-label')).toContainText('Offline');
 
+  await nav.getByRole('button', { name: 'Plan' }).click();
+  await expect(page.getByTestId('action-plan-page')).toBeVisible();
+  await expect(page.getByTestId('year-card')).toContainText('2027-28');
+  await expect(page.getByRole('heading', { name: 'Induction Programme' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Campus Clean-up' })).toBeVisible();
+
   await nav.getByRole('button', { name: 'Home' }).click();
   await expect(page.getByTestId('dashboard-page')).toBeVisible();
   await expect(page.getByText(SCHOOL_NAME)).toBeVisible();
+  await expect(page.getByText('Annual plan progress')).toBeVisible();
 
   await context.setOffline(false);
 

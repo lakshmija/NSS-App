@@ -1,7 +1,7 @@
 # Product Requirements - NSS Officer Desk
 
-Status: **Blueprint approved for planning; M1 foundation implemented.** Domain
-features (plans, activities, students, attendance, finance, reports) are still
+Status: **Blueprint approved for planning; M2 academic years and action plans
+implemented.** Activities, students, attendance, finance and reports are still
 placeholders.
 Last updated: 2026-12-07.
 
