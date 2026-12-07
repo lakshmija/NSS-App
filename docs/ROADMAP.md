@@ -1,7 +1,7 @@
 # Roadmap - NSS Officer Desk
 
-Status: **Blueprint.** M0 is the current documentation milestone. No application
-feature is implemented yet.
+Status: **M1 complete (`0.2.0`).** The app foundation, local data and PWA shell
+are implemented. M2 is the next milestone. Domain features remain placeholders.
 
 ## Delivery rules
 
@@ -21,8 +21,8 @@ feature is implemented yet.
 
 ## Version plan
 
-The scaffold is `0.1.0`. Versions are local application releases, not npm
-publications.
+M0 shipped the scaffold at `0.1.0`; M1 is `0.2.0`. Versions are local
+application releases, not npm publications.
 
 | Milestone | Version | Meaning |
 | --- | --- | --- |
@@ -77,8 +77,8 @@ and offline-safe foundation.
 **Scope:**
 
 - Replace the demo task persistence with a Dexie/IndexedDB foundation and typed
-  repository layer. Keep the demo task feature only if it is clearly marked and
-  removable, or remove it.
+  repository layer. The demo task feature was removed and its legacy
+  `localStorage` key is cleaned up on first load.
 - Add settings/unit profile fields: school name, NSS unit number, Programme
   Officer name, report header defaults, theme and storage information.
 - Add route/navigation placeholders for Dashboard, Action Plan, Activities,
@@ -91,19 +91,41 @@ and offline-safe foundation.
 - Keep the service worker, offline indicator, update prompt and no-remote-origin
   build rule.
 - Add at least one Dexie migration test with fixture data.
-- Add a DOM test environment if component tests are introduced.
+- Add a DOM test environment if component tests are introduced. Component tests
+  were not introduced; Playwright covers the browser journey instead.
 
 **Acceptance criteria:**
 
-- The app opens and navigates with the network off after a production install
-  (using `build && preview` for local verification).
-- Settings persist in IndexedDB and survive reload.
-- No domain data is stored in `localStorage`.
-- A failed IndexedDB write is shown as a failure, never as success.
-- Tests cover the repository/schema and the migration path.
-- `npm run verify` passes.
+- [x] The app opens and navigates with the network off after a production install
+  (verified with `build && preview` and Playwright offline reload).
+- [x] Settings persist in IndexedDB and survive reload (repository tests and
+  Playwright reload/offline journey).
+- [x] No domain data is stored in `localStorage` (only the theme key; the legacy
+  demo task key is removed).
+- [x] A failed IndexedDB write is shown as a failure, never as success
+  (`saveSettingsProfile` failure path and repository rejection tests).
+- [x] Tests cover the repository/schema and the migration path
+  (`tests/settings.test.ts`, v1 -> v2 fixture upgrade).
+- [x] `npm run verify` passes.
 
 **Version:** `0.2.0`
+
+**Completion evidence (2026-12-07):**
+
+- `npm run lint` - passed.
+- `npm run typecheck` - passed.
+- `npm test` - 8 files, 40 tests passed, including Dexie repository and v1 -> v2
+  migration tests.
+- `npm run build` - passed; Workbox precached 19 entries.
+- `node scripts/verify-build.mjs` - 9/9 checks passed, including zero remote
+  origins and full precache.
+- `npm run test:e2e` - 1 Playwright journey passed on installed Chrome: shell
+  load, all module navigation, settings save and reload persistence, IndexedDB
+  database present, `localStorage` limited to the theme key, no page/console
+  errors, then offline reload with network disabled and a same-origin-only
+  request assertion.
+- Limitation: real phone installation was not verified because the phone
+  OS/browser and install method remain unresolved (ADR-011).
 
 ## M2 - Academic years and annual action plans
 
@@ -349,7 +371,7 @@ on the officer's phone.
 
 ## Recommended immediate next milestone
 
-After M0 is merged, implement **M1 - App foundation, local data and PWA shell** on
-`feature/m1-app-foundation`. Do not start action plans, students or finance until
-M1's IndexedDB foundation, settings persistence, offline shell and error handling
-are stable.
+M1 is complete and merged locally. Implement **M2 - Academic years and annual
+action plans** on `feature/m2-action-plans`. Do not start students, attendance or
+finance until M2's year/plan history, prescribed-definition protection and
+copy-forward rules are stable.

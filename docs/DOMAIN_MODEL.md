@@ -1,6 +1,8 @@
 # Domain Model - NSS Officer Desk
 
-Status: **Design blueprint.** The schema is not implemented yet.
+Status: **M1 foundation implemented.** The `UnitProfile` settings record and the
+versioned Dexie schema exist. Domain entities and calculations below are still the
+design target for M2-M8.
 
 This document defines the entities, relationships, invariants and calculations
 that every feature must share. It deliberately avoids inventing NSS rules or
@@ -39,6 +41,23 @@ targets; prescribed definitions and targets are user-supplied records.
 | `ExpenseCategory` | Editable expense classification. |
 | `FinancialTransaction` | Incoming or outgoing ledger entry, including corrections. |
 | `FundraiserDetail` | Optional event-specific coupon/ticket and collection details. |
+
+### `UnitProfile` (implemented in M1)
+
+One settings row, stored in IndexedDB and validated with Zod.
+
+| Field | Type | Rules |
+| --- | --- | --- |
+| `id` | literal `unit-profile` | Single settings row. |
+| `schoolName` | string | Trimmed, at most 160 characters; may be blank before setup. |
+| `nssUnitNumber` | string | Trimmed, at most 40 characters; may be blank before setup. |
+| `programmeOfficerName` | string | Trimmed, at most 120 characters; may be blank before setup. |
+| `reportHeaderNote` | string | Trimmed, at most 300 characters; optional report-header line. |
+| `createdAt`, `updatedAt` | timestamp | Audit fields; `createdAt` is preserved across saves. |
+
+The profile is considered configured when school name, unit number and officer
+name are all non-blank. The theme preference is a separate non-sensitive UI
+setting in `localStorage`; it is not part of this domain record.
 
 ## 3. Relationships
 

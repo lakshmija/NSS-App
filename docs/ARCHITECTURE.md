@@ -1,7 +1,9 @@
 # Architecture - NSS Officer Desk
 
-Status: **Design blueprint.** The repository contains the UI/PWA scaffold only.
-No IndexedDB schema or domain feature is implemented yet.
+Status: **M1 implemented (`0.2.0`).** The app foundation, Dexie/IndexedDB data
+layer, editable unit profile, module navigation and offline PWA shell exist.
+Domain features (plans, activities, students, attendance, finance, reports) are
+still placeholders.
 
 ## 1. Goals and constraints
 
@@ -29,9 +31,9 @@ The repository already contains a working, verified PWA scaffold:
 | Styling | M3 design tokens + app CSS; locally bundled Roboto |
 | Routing | Dependency-free hash router (`#/...`) |
 | PWA | `vite-plugin-pwa` 2 + Workbox `generateSW` |
-| Tests | Vitest (node environment) |
-| CI | `npm run verify` on Node from `.nvmrc` |
-| Current persistence | Demo tasks only, in `localStorage` |
+| Tests | Vitest (node) + `fake-indexeddb`; Playwright with installed Chrome |
+| Persistence | Dexie 4 + IndexedDB, schema v2; unit profile only |
+| Validation | Zod at settings form and IndexedDB-row boundaries |
 
 ### Decision: keep the Lit scaffold
 
@@ -49,34 +51,31 @@ Consequences:
   the domain storage pattern.
 - If Lit becomes a real barrier, record a new ADR before any framework rewrite.
 
-### Dependencies to add in M1/M2
+### Dependencies added in M1
 
-Add only after checking current stable versions, browser support and bundle size:
+- **Dexie 4** for the typed IndexedDB schema, transactions and migrations.
+- **Zod 4** for form and stored-row validation.
+- **fake-indexeddb** for repository and migration tests in Node.
+- **Playwright** with the installed Chrome channel for the browser journey.
+- **ESLint + typescript-eslint** for the lint gate.
 
-- **Dexie** for typed IndexedDB schema, transactions and migrations.
-- **Zod** for form/import/backup validation.
-- A DOM test environment (jsdom or happy-dom) when Lit components get tests.
-- **Playwright** later for critical browser journeys and offline checks, if the
-  environment supports installing browsers.
-- Excel and PDF libraries in M7 after evaluating mobile download behaviour.
+A DOM test environment (jsdom or happy-dom) has not been added because component
+tests are not introduced yet. Add one deliberately before testing Lit components
+in isolation. Excel and PDF libraries remain deferred to M7.
 
-Pin dependencies in `package-lock.json`. Do not add a package that requires a
-remote runtime resource.
+## 3. Implemented module structure
 
-## 3. Target module structure
-
-Adapt the current flat `src/lib` + `src/pages` layout gradually; do not perform a
-big-bang rewrite.
+The M1 layout replaced the flat `src/lib` + `src/pages` scaffold without a
+big-bang framework rewrite.
 
 ```text
 src/
-  app/        # <nss-app> shell, navigation, global providers, route composition
-  features/   # action-plan, activities, students, attendance, finance, reports,
-              # settings, backup
-  domain/     # entities, pure rules, hours, money, academic-year calculations
-  data/       # Dexie schema, migrations, repositories, seed/import adapters
-  shared/     # reusable UI, validation, formatting, dates, decimal helpers
-  pwa/        # service-worker registration, offline status, storage persistence
+  app/        # <nss-app> shell, navigation, route table
+  features/   # dashboard, settings, more, module placeholders
+  domain/     # pure domain types and rules
+  data/       # Dexie schema, migrations, repositories, Zod schemas
+  shared/     # icons, theme, formatting and HTML escaping
+  pwa/        # service-worker registration, storage persistence/status
 ```
 
 Rules:
@@ -87,30 +86,34 @@ Rules:
   domain functions.
 - `shared` contains small reusable pieces, not a second domain layer.
 - `app` wires routes and shared shell state.
-- Existing `src/lib/route.ts`, `src/lib/theme.ts` and `src/pages/*` can remain
-  until the corresponding feature is migrated.
+- New domain tables belong in `src/data/db.ts` with an explicit schema version;
+  feature code must not touch Dexie tables directly.
 
 ## 4. Data architecture
 
 ### IndexedDB through Dexie
 
-- One database with explicit schema versions and migrations.
+- One database (`nss-officer-desk`) with explicit schema versions and migrations.
+- M1 ships schema v2: `settings` (unit profile, indexed by `updatedAt`) and
+  `meta` (schema metadata). The v1 -> v2 upgrade is tested with fixture data.
 - Tables are typed; repositories expose intention-revealing operations rather
   than raw table access from components.
 - All multi-record writes (attendance save, import commit, reversal/replacement,
   restore) run in an IndexedDB transaction.
 - Never report "saved" until the transaction commits.
-- `localStorage` is limited to non-sensitive UI preferences such as theme. It is
-  never used for student, attendance, plan, activity or financial records.
+- `localStorage` is limited to non-sensitive UI preferences such as theme. The
+  legacy demo task key is removed on first load. It is never used for student,
+  attendance, plan, activity or financial records.
 
-### Suggested tables
+### Tables
 
-The final schema follows `docs/DOMAIN_MODEL.md`. Expected tables:
+The final schema follows `docs/DOMAIN_MODEL.md`. M1 implements `settings` and
+`meta`. Planned tables:
 
 `academicYears`, `actionPlans`, `activityDefinitions`, `activities`, `sessions`,
 `activityAttendance`, `meetings`, `meetingAttendance`, `students`,
 `studentEnrollments`, `expenseCategories`, `financialTransactions`,
-`fundraiserDetails`, `settings`.
+`fundraiserDetails`.
 
 Add indexes for the queries the UI actually needs, for example:
 
@@ -132,9 +135,11 @@ Add indexes for the queries the UI actually needs, for example:
 
 ### Validation
 
-Use Zod (or equivalent) at boundaries: forms, Excel import rows, restore files and
-any external configuration. Repository methods still enforce domain invariants
-because typed calls can still carry invalid combinations.
+Zod validates settings form input and stored settings rows today. Use the same
+boundary rule for Excel import rows, restore files and external configuration.
+Repository methods still enforce domain invariants because typed calls can still
+carry invalid combinations. A failed validation or write must be visible; never
+show a success state for an uncommitted change.
 
 ### Dates, hours and money
 
@@ -181,6 +186,9 @@ filters are printed in the output.
 - The full build output is precached: HTML, JS, CSS, fonts, icons, manifest.
 - `navigateFallback: /index.html` keeps hash routes working offline.
 - Registration uses `registerType: 'prompt'` with a user-visible update snackbar.
+- The app requests persistent storage where supported, shows persistence/quota
+  status and handles denial or unsupported APIs without blocking local use.
+- The shell shows online/offline status and whether the cache is ready.
 - The service worker is skipped in `vite dev`; test with `npm run build` and
   `npm run preview`.
 - `scripts/verify-build.mjs` fails if the manifest is not installable, icons are
@@ -220,8 +228,9 @@ deploy, host, publish or configure any external service without approval.
 
 ## 7. UI architecture
 
-- Keep the mobile-first Material 3 shell: top app bar, bottom navigation, safe
-  area insets, FAB and a 640 px content column.
+- Keep the mobile-first Material 3 shell: top app bar, five-destination bottom
+  navigation, safe-area insets and a 640 px content column. Secondary modules sit
+  behind More so the bar stays usable on a phone.
 - Add routes by feature, not by desktop-style dashboard panels.
 - Use semantic HTML and accessible labels. Preserve visible focus states and
   touch-friendly targets.
@@ -265,7 +274,12 @@ deploy, host, publish or configure any external service without approval.
 ## 10. Testing strategy
 
 Current reality: Vitest runs with `environment: 'node'` and covers pure helpers,
-templates, routing and the manifest. No DOM environment is configured.
+templates, routing, storage status, the settings repository, the v1 -> v2 Dexie
+migration and the manifest. `fake-indexeddb` provides IndexedDB in Node.
+Playwright with the installed Chrome channel covers the browser journey: shell
+load, every module route, settings persistence across reload and an offline
+reload after a successful first load. No jsdom/happy-dom DOM environment is
+configured yet.
 
 Target:
 
@@ -280,7 +294,7 @@ Target:
   the environment supports it. Do not make CI depend on an unavailable browser
   without documenting the requirement.
 - **Build verification**: keep `npm run verify` green. It is the release gate for
-  installability, precache and no-remote-origin checks.
+  lint, tests, installability, precache and no-remote-origin checks.
 - **Browser PWA check**: install/preview manually where possible; a passing build
   audit is not proof that a specific phone installs the app.
 
@@ -306,7 +320,7 @@ No deployment is approved. The repository can be built as a static site in
 `dist/`, but choosing a host, domain, HTTPS setup, local wrapper or install method
 requires the officer's phone OS/browser and explicit user approval.
 
-Before M1/M8 installation work, record the answer to:
+Before M8 installation work, record the answer to:
 
 - Phone OS and browser version.
 - Whether static HTTPS hosting is acceptable while keeping records local.

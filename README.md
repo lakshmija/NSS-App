@@ -5,10 +5,11 @@ A local-first, offline-first progressive web app for one National Service Scheme
 activities, students, attendance, hours, funds, expenses and auditable reports on
 a phone.
 
-> **Status: blueprint + UI/PWA scaffold. No domain feature is implemented yet.**
-> The repository contains a verified Material 3 PWA shell and a demo task list.
-> The task list is scaffold behaviour, **not** the NSS data model. Do not enter
-> real student, attendance or financial records into it.
+> **Status: M1 app foundation complete (`0.2.0`). Domain modules are not
+> implemented yet.** The app now has typed IndexedDB/Dexie storage, an editable
+> unit profile, navigation placeholders for every planned module and a verified
+> offline app shell. It does **not** yet record students, attendance, activities
+> or finance. Do not treat the placeholder screens as finished features.
 
 ## What the finished app will do
 
@@ -33,37 +34,48 @@ Milestones: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 Decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md).
 Agent instructions: [`AGENTS.md`](AGENTS.md).
 
-## Current scaffold
-
-The existing shell is deliberately being reused rather than rewritten.
+## Current M1 foundation
 
 | Concern | Choice |
 | --- | --- |
 | Build | Vite 8 |
-| Language | TypeScript 5.9, strict |
+| Language | TypeScript 5.9, strict, `noUncheckedIndexedAccess` |
 | UI | Lit 3 + `@material/web` 2.5 (Material 3) |
 | Routing | Dependency-free hash router (`#/...`) |
-| PWA | `vite-plugin-pwa` + Workbox precache |
-| Current persistence | Demo tasks in `localStorage` only |
-| Target persistence | Dexie + IndexedDB for all NSS data |
-| Tests | Vitest; no domain suites yet |
+| PWA | `vite-plugin-pwa` + Workbox full-shell precache |
+| Persistence | Dexie 4 + IndexedDB, schema version 2 |
+| Validation | Zod at form and IndexedDB-row boundaries |
+| Unit tests | Vitest + `fake-indexeddb` for Dexie/migration tests |
+| Browser test | Playwright (installed Chrome) for shell, navigation, persistence and offline reopen |
+| Lint | ESLint + typescript-eslint |
 | CI | `npm run verify` |
 
-The scaffold already provides:
+Implemented in M1:
 
-- A mobile-first Material 3 shell with top app bar, bottom navigation, safe-area
-  handling and a 640 px content column.
+- Typed `src/domain`, `src/data`, `src/shared`, `src/features`, `src/app` and
+  `src/pwa` boundaries.
+- Versioned Dexie database with an explicit v1 -> v2 migration and fixture test.
+- Editable unit profile: school name, NSS unit number, Programme Officer name and
+  an optional report-header note. Saves are reported only after the IndexedDB
+  transaction commits.
+- Navigation placeholders for Dashboard, Action Plan, Activities, Students,
+  Attendance, Finance, Reports and Settings. Primary destinations are on the
+  bottom navigation; the rest sit behind **More**.
+- Persistent-storage request, quota display and honest denial/unsupported states.
+- Visible online/offline shell status, service-worker update prompt and install
+  guidance.
+- One-time removal of the disposable M0 demo task key from `localStorage`.
 - Locally bundled Roboto and Material Symbols; no CDN or remote fonts.
 - Installable 192/512 any + maskable icons, Apple touch icon and shortcuts.
-- A Workbox service worker that precaches the complete app shell and works after
+- Workbox service worker that precaches the complete app shell and works after
   the network is switched off (production build only).
-- Offline/online status, update prompt, install prompt and iOS install guidance.
-- Demo task CRUD, theme selection and local storage usage display.
 
 ## Requirements
 
 - Node **22.12+** (see `.nvmrc`).
 - npm (the lockfile is `package-lock.json`).
+- Chrome or Edge installed for the Playwright browser test. No Playwright browser
+  download is required because the test uses the installed Chrome channel.
 
 If `node`/`npm` is not on your shell PATH, activate fnm/nvm first.
 
@@ -75,8 +87,10 @@ npm run dev          # http://localhost:5173
 npm run build        # tsc --noEmit && vite build
 npm run preview      # http://localhost:4173; required to test the PWA
 npm run typecheck
-npm test             # all Vitest suites
-npm run verify       # tests + build + production PWA/offline audit
+npm run lint
+npm test             # Vitest unit/integration suites
+npm run test:e2e     # Playwright shell/navigation/persistence/offline test
+npm run verify       # lint + tests + build + production PWA/offline audit
 npm run icons        # regenerate PNG icons (dev-only sharp dependency)
 ```
 
@@ -84,14 +98,15 @@ npm run icons        # regenerate PNG icons (dev-only sharp dependency)
 worker precache, mobile meta tags, the bundle-size guard and that built HTML/CSS/JS
 contains **zero remote origins**.
 
-Run one test file:
+Run one unit test file:
 
 ```bash
-npx vitest run tests/tasks.test.ts
+npx vitest run tests/settings.test.ts
 ```
 
-Current tests run in Vitest's `node` environment. A DOM environment (jsdom or
-happy-dom) must be added before component/DOM tests.
+Vitest runs in the `node` environment. Dexie tests use `fake-indexeddb`. A DOM
+environment (jsdom or happy-dom) has not been added because component tests are
+not introduced yet; the browser journey is covered by Playwright instead.
 
 ## Testing the PWA locally
 
@@ -103,21 +118,23 @@ happy-dom) must be added before component/DOM tests.
 5. Stop the preview server and reload: the cached shell should still open.
 
 The service worker is intentionally skipped in `vite dev` to avoid stale caches.
+The Playwright test automates the equivalent production check: first load,
+navigation, settings persistence across reload, then an offline reload with the
+network disabled.
 
 ## Local data and privacy model
 
-- **Target:** all NSS data lives in IndexedDB on the device. `localStorage` is
-  only for non-sensitive UI preferences such as theme.
-- **Current scaffold:** only demo tasks use `localStorage`. They are not suitable
-  for real records.
+- **All NSS data lives in IndexedDB on the device.** `localStorage` is only for
+  non-sensitive UI preferences such as theme. The old demo task key is removed.
 - No backend, cloud database, accounts, sync, analytics, telemetry, remote logging
   or runtime data requests.
 - No CDN scripts, fonts, styles or images. Everything is bundled locally.
-- Exports will be generated locally as file downloads.
-- The app will request persistent storage where supported and explain browser
+- The app requests persistent storage where supported and explains browser
   eviction/backup limitations. There is no cloud copy.
 - No login is required. Device and browser-profile access is the security
   boundary; anyone with the unlocked device/browser profile can read the records.
+- The unit profile currently stores school name, unit number, officer name and an
+  optional report note. It does not store student or financial records yet.
 
 Do not deploy, host, publish or add a native wrapper without explicit approval.
 Hosting static app files is not the same as sending application data to a server,
@@ -140,8 +157,9 @@ An HTTP LAN URL or a `file://` copy is **not** a reliable install path. Do not
 assume either one works. See
 [`docs/DECISIONS.md`](docs/DECISIONS.md#adr-011---pwa-installation-and-hosting-are-unresolved).
 
-Once installed, the app shell should open and local records should remain
-readable and editable with the network off.
+The M1 offline shell was verified with a production build on localhost using
+Playwright and installed Chrome. Real phone installation has **not** been
+verified because the phone OS/browser and install method are still unresolved.
 
 ## Backup and restore
 
@@ -164,24 +182,24 @@ useful but not a hard MVP blocker; see
 index.html                 # app shell, mobile meta tags, boot screen
 pwa.config.ts              # manifest + Workbox configuration
 vite.config.ts             # Vite + PWA plugin + version injection
+playwright.config.ts       # installed-Chrome browser journey
+eslint.config.js           # flat ESLint + typescript-eslint config
 public/                    # theme bootstrap, icons, favicon, robots
 scripts/
   generate-icons.mjs       # SVG -> PNG icon pipeline
   verify-build.mjs         # production PWA/offline audit
 src/
-  app.ts                   # <nss-app> shell, routing, actions, snackbar
-  main.ts                  # component/style imports and PWA registration
-  icons.ts                 # inlined Material Symbols
-  lib/                     # theme, demo tasks, route, format, html, pwa
-  pages/                   # home, tasks, settings templates
+  app/                     # <nss-app> shell, navigation, hash route table
+  data/                    # Dexie schema, migrations, repositories, Zod schemas
+  domain/                  # pure domain types and rules
+  features/                # dashboard, settings, more and module placeholders
+  pwa/                     # service-worker registration and storage status
+  shared/                  # icons, theme, formatting and escaping helpers
   styles/                  # M3 tokens + app CSS
-tests/                     # current Vitest suites
+  main.ts                  # component/style imports and PWA registration
+tests/                     # Vitest suites + Playwright e2e journey
 docs/                      # product, domain, architecture, roadmap, ADRs
 ```
-
-Target module boundaries are `src/app`, `src/features`, `src/domain`,
-`src/data`, `src/shared` and `src/pwa`. They will be introduced gradually; no
-big-bang rewrite is planned.
 
 ## Quality and Git rules
 
@@ -196,11 +214,10 @@ big-bang rewrite is planned.
 
 ## Next milestone
 
-After the M0 blueprint is merged, start **M1 - App foundation, local data and PWA
-shell** on `feature/m1-app-foundation`: replace demo persistence with Dexie /
-IndexedDB, add the real navigation shell and unit settings, request persistent
-storage, and keep the offline PWA and no-remote-origin verification green.
+M1 is complete. The next milestone is **M2 - Academic years and annual action
+plans** on `feature/m2-action-plans`: explicit academic years, one action plan per
+year, copy-forward without mutating the source, fixed activity-type targets,
+read-only prescribed definitions and editable custom definitions.
 
-Versioning follows semantic versioning. The scaffold is `0.1.0`; M1 targets
-`0.2.0`, and `1.0.0` is reserved for the M8 release after phone installation is
-verified.
+Versioning follows semantic versioning. M1 is `0.2.0`; M2 targets `0.3.0`, and
+`1.0.0` is reserved for the M8 release after phone installation is verified.

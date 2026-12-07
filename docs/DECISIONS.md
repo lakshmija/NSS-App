@@ -39,7 +39,7 @@ preferences such as theme.
 multi-record writes run in transactions and success is reported only after
 commit.
 
-**Status:** Accepted. Dependency to be added in M1.
+**Status:** Accepted. Implemented in M1 (`0.2.0`).
 
 ---
 
@@ -200,10 +200,11 @@ the phone OS/browser and present options:
 3. Localhost for development only.
 
 **Consequences:** The app remains buildable and testable locally. Installation
-verification is part of M8 and depends on the user's answer. Hosting static files
-must be explained as distinct from sending application data to a server.
+verification is part of M8 and depends on the user's answer. M1 verified the
+production shell and offline reload on localhost with Playwright; that is not
+proof of a phone installation.
 
-**Status:** Open / blocked on user input.
+**Status:** Open / blocked on user input. Localhost offline shell verified in M1.
 
 ---
 
@@ -337,6 +338,33 @@ is merely attendance for an existing session, leave it unlinked or set
 
 ---
 
+## ADR-020 - M1 stores the unit profile in IndexedDB and keeps theme in localStorage
+
+**Context:** M1 needs an editable unit profile (school name, NSS unit number,
+Programme Officer name, report-header note) and a theme preference. The theme
+must be applied synchronously before first paint, while the unit profile is
+domain data that belongs with future NSS records.
+
+**Decision:**
+
+- Store the unit profile in Dexie/IndexedDB (`settings` table) and validate rows
+  with Zod on read and write.
+- Keep only the theme preference in `localStorage`, because the boot script must
+  read it before the app module loads.
+- Ship database schema v2 with a `meta` table and an explicit v1 -> v2 upgrade;
+  test the migration with fixture data.
+- Remove the disposable M0 demo task key (`nss:tasks`) on first load.
+- Report a settings save only after the IndexedDB transaction resolves; surface
+  validation and write failures visibly.
+
+**Consequences:** `localStorage` stays limited to non-sensitive UI preference.
+Future domain tables must bump the Dexie version and add a tested migration.
+Settings are not synced and remain in the device/browser profile.
+
+**Status:** Accepted and implemented in M1 (`0.2.0`).
+
+---
+
 ## Assumptions to validate with the officer
 
 1. Academic-year labels and start/end dates are supplied, not inferred from a
@@ -361,4 +389,4 @@ is merely attendance for an existing session, leave it unlinked or set
 - Backup/restore replace-vs-merge UX and whether it is required for 1.0.0
   (ADR-014).
 - Whether the current demo task feature is removed in M1 or kept as a clearly
-  marked development extra.
+  marked development extra. **Resolved in M1: removed, legacy key cleaned up.**

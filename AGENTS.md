@@ -6,8 +6,8 @@
 Officer to manage academic-year action plans, activities, students, attendance,
 hours, funds, expenses and reports on a phone.
 
-The repository is currently a **UI/PWA scaffold only**. No domain feature is
-implemented yet. The blueprint lives in:
+The repository has completed **M1 - App foundation, local data and PWA shell**
+(`0.2.0`). Domain modules are still placeholders. The blueprint lives in:
 
 - `docs/PRODUCT_REQUIREMENTS.md` - confirmed requirements and acceptance criteria.
 - `docs/DOMAIN_MODEL.md` - entities, relationships and calculation rules.
@@ -23,15 +23,25 @@ completion data.
 
 - Vite 8 + TypeScript 5.9 (strict, `noUncheckedIndexedAccess`) + Lit 3.
 - UI uses `@material/web` 2.5 and locally bundled Roboto / Material Symbols.
-- `src/app.ts` defines one `<nss-app>` custom element; `src/pages/*.ts` return
-  HTML strings; event handling is delegated from the shell.
-- Hash router (`#/home`, `#/tasks`, `#/settings`) in `src/lib/route.ts`.
-- PWA via `vite-plugin-pwa` + Workbox (`vite.config.ts`, `pwa.config.ts`).
-- **Only demo task data exists, in `src/lib/tasks.ts`, persisted in
-  `localStorage`.** This is scaffold behaviour, not the target data layer. Never
-  put student, attendance, action-plan or financial records in `localStorage`.
-- Current tests run in Vitest's `node` environment. There is no jsdom/happy-dom
-  setup yet; add one deliberately before testing DOM/Lit components.
+- `src/app/app.ts` defines one `<nss-app>` custom element; `src/features/*` pages
+  return HTML strings; event handling is delegated from the shell.
+- Hash router in `src/app/route.ts`; routes are `#/dashboard`, `#/action-plan`,
+  `#/activities`, `#/students`, `#/attendance`, `#/finance`, `#/reports`,
+  `#/more` and `#/settings`.
+- Module boundaries exist: `src/app`, `src/domain`, `src/data`, `src/shared`,
+  `src/features` and `src/pwa`.
+- **Dexie 4 + IndexedDB is the data layer** (`src/data/db.ts`). Schema v1 -> v2
+  has a tested migration. The unit profile is the only persisted domain record
+  so far. Never put student, attendance, action-plan or financial records in
+  `localStorage`; it is only for the theme preference.
+- Zod validates settings forms and IndexedDB rows at the boundary. A failed
+  IndexedDB write must be shown as a failure, never a success.
+- Persistent-storage request, quota display, offline status and update prompt are
+  implemented in `src/pwa` and the shell.
+- Current tests run in Vitest's `node` environment with `fake-indexeddb` for Dexie
+  tests. There is no jsdom/happy-dom setup yet; add one deliberately before
+  testing DOM/Lit components. Playwright with installed Chrome covers the browser
+  journey.
 - `scripts/verify-build.mjs` enforces installability, full precache and **zero
   remote origins** in the production bundle. Keep it passing.
 - Release versions come from `package.json` via `__APP_VERSION__` in
@@ -47,15 +57,17 @@ npm run dev          # http://localhost:5173
 npm run build        # tsc --noEmit && vite build
 npm run preview      # http://localhost:4173; required to test the PWA
 npm run typecheck
+npm run lint
 npm test             # all Vitest suites
-npm run verify       # test + build + production PWA/offline audit
+npm run test:e2e     # Playwright shell/navigation/persistence/offline journey
+npm run verify       # lint + tests + build + production PWA/offline audit
 npm run icons        # regenerate PNG icons (needs dev-only sharp)
 ```
 
 Run one test file:
 
 ```bash
-npx vitest run tests/tasks.test.ts
+npx vitest run tests/settings.test.ts
 ```
 
 Run `npm run verify` before committing a feature. `npm run build` already runs
