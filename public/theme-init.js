@@ -8,7 +8,7 @@
   var mode = null;
   try {
     mode = window.localStorage.getItem("nss:theme");
-  } catch (_error) {
+  } catch {
     /* Storage can be unavailable in private modes; fall back to the OS. */
   }
 

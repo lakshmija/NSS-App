@@ -2,7 +2,8 @@
  * Theme preference + M3 colour-scheme resolution.
  *
  * The OS preference is honoured until the user makes an explicit choice. The
- * choice is saved to localStorage only; it never leaves the device.
+ * choice is saved to localStorage only; it never leaves the device. Domain
+ * records live in IndexedDB.
  */
 
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -16,7 +17,10 @@ export const THEME_COLORS: Record<ResolvedTheme, string> = {
   dark: '#141218',
 };
 
-export type ThemeStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+export type ThemeStorage = Pick<
+  Storage,
+  'getItem' | 'setItem' | 'removeItem'
+>;
 
 export function isThemeMode(value: unknown): value is ThemeMode {
   return value === 'system' || value === 'light' || value === 'dark';

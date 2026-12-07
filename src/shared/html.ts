@@ -8,5 +8,8 @@ const HTML_ESCAPES: Record<string, string> = {
 
 /** Escape untrusted text before inserting it into an HTML template string. */
 export function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => HTML_ESCAPES[character] ?? character);
+  return value.replace(
+    /[&<>"']/g,
+    (character) => HTML_ESCAPES[character] ?? character,
+  );
 }

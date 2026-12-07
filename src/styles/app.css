@@ -209,7 +209,7 @@ nss-app {
   left: 0;
   z-index: 20;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   height: calc(80px + env(safe-area-inset-bottom));
   padding: 12px 12px env(safe-area-inset-bottom);
   background: var(--md-sys-color-surface-container);
@@ -237,7 +237,7 @@ nss-app {
 .nav-item__icon {
   display: grid;
   place-items: center;
-  width: 64px;
+  width: 52px;
   height: 32px;
   border-radius: var(--md-sys-shape-corner-full);
   transition: background-color var(--md-sys-motion-duration-medium2)
@@ -486,6 +486,11 @@ nss-app {
   line-height: 2.25rem;
 }
 
+.stat-card__value--text {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+}
+
 .stat-card__label {
   color: var(--md-sys-color-on-surface-variant);
   font-size: 0.75rem;
@@ -639,6 +644,132 @@ nss-app {
 }
 
 /* ==========================================================================
+   Foundation callouts and detail cards
+   ========================================================================== */
+
+.callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+.callout--error {
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+
+.callout__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: color-mix(
+    in srgb,
+    currentColor 12%,
+    transparent
+  );
+  flex: none;
+}
+
+.callout__title {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+
+.callout__body {
+  margin-top: 4px;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  opacity: 0.9;
+}
+
+.callout md-text-button {
+  --md-text-button-label-text-color: currentColor;
+  margin: 4px 0 0 -12px;
+}
+
+.detail-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.detail-card__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
+  flex: none;
+}
+
+.detail-card__icon .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.detail-card__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.detail-card__title {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.detail-card__support {
+  margin-top: 2px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 16px;
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-surface-container-low);
+  list-style: none;
+}
+
+.check-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.check-list .icon {
+  margin-top: 1px;
+  color: var(--md-sys-color-primary);
+}
+
+.page-actions {
+  display: flex;
+  justify-content: flex-start;
+}
+
+/* ==========================================================================
    Tasks
    ========================================================================== */
 
@@ -779,6 +910,36 @@ nss-app {
   color: var(--md-sys-color-on-surface-variant);
   font-size: 0.75rem;
   line-height: 1rem;
+}
+
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 8px 16px 16px;
+}
+
+.settings-form md-outlined-text-field {
+  width: 100%;
+}
+
+.settings-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.form-status {
+  flex: 1;
+  min-width: 12rem;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.form-status--error {
+  color: var(--md-sys-color-error);
 }
 
 .settings-row {
@@ -1104,13 +1265,21 @@ nss-app {
     grid-template-columns: 1fr;
   }
 
-  .task-form {
-    flex-direction: column;
-    align-items: stretch;
+  .nav-item__icon {
+    width: 44px;
   }
 
-  .task-form md-filled-button {
-    width: 100%;
+  .nav-item__label {
+    font-size: 0.6875rem;
+  }
+
+  .link-list__item {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .link-list__item .badge {
+    display: none;
   }
 }
 

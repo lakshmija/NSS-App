@@ -11,9 +11,8 @@ import '@fontsource/roboto/latin-700.css';
 import '@material/web/typography/md-typescale-styles.css';
 
 import '@material/web/button/filled-button.js';
-import '@material/web/button/text-button.js';
 import '@material/web/button/outlined-button.js';
-import '@material/web/checkbox/checkbox.js';
+import '@material/web/button/text-button.js';
 import '@material/web/fab/fab.js';
 import '@material/web/iconbutton/icon-button.js';
 import '@material/web/radio/radio.js';
@@ -22,8 +21,8 @@ import '@material/web/textfield/outlined-text-field.js';
 import './styles/tokens.css';
 import './styles/app.css';
 
-import { NssApp } from './app';
-import { setupPwa } from './lib/pwa';
+import { NssApp } from './app/app';
+import { setupPwa } from './pwa/register';
 
 if (!customElements.get('nss-app')) {
   customElements.define('nss-app', NssApp);
