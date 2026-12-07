@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+# NSS is a fully local PWA. There is nothing private to crawl.

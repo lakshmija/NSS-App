@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <script src="/theme-init.js"></script>
+    <meta
+      name="description"
+      content="NSS is a fully local, offline-first progressive web app built with Google Material Design 3."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="theme-color"
+      content="#FEF7FF"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#141218"
+      media="(prefers-color-scheme: dark)"
+    />
+
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="NSS" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="mobile-web-app-capable" content="yes" />
+
+    <title>NSS · Local-first Material PWA</title>
+
+    <!-- Critical boot styling so the first paint matches the app theme. -->
+    <style>
+      .boot {
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        gap: 16px;
+        background: #fef7ff;
+        color: #1d1b20;
+        font-family: Roboto, system-ui, sans-serif;
+      }
+      .boot__mark {
+        width: 72px;
+        height: 72px;
+        border-radius: 20px;
+        background: #6750a4;
+        display: grid;
+        place-items: center;
+      }
+      .boot__mark svg {
+        width: 44px;
+        height: 44px;
+        fill: #fff;
+      }
+      .boot__text {
+        font-size: 0.875rem;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: #49454f;
+      }
+      @media (prefers-color-scheme: dark) {
+        .boot {
+          background: #141218;
+          color: #e6e0e9;
+        }
+        .boot__mark {
+          background: #d0bcff;
+        }
+        .boot__mark svg {
+          fill: #381e72;
+        }
+        .boot__text {
+          color: #cac4d0;
+        }
+      }
+      html[data-theme="dark"] .boot {
+        background: #141218;
+        color: #e6e0e9;
+      }
+      html[data-theme="dark"] .boot__mark {
+        background: #d0bcff;
+      }
+      html[data-theme="dark"] .boot__mark svg {
+        fill: #381e72;
+      }
+      html[data-theme="dark"] .boot__text {
+        color: #cac4d0;
+      }
+      html[data-theme="light"] .boot {
+        background: #fef7ff;
+        color: #1d1b20;
+      }
+      html[data-theme="light"] .boot__mark {
+        background: #6750a4;
+      }
+      html[data-theme="light"] .boot__mark svg {
+        fill: #fff;
+      }
+      html[data-theme="light"] .boot__text {
+        color: #49454f;
+      }
+    </style>
+  </head>
+  <body>
+    <nss-app>
+      <div class="boot" role="status" aria-live="polite">
+        <div class="boot__mark" aria-hidden="true">
+          <svg viewBox="0 -960 960 960">
+            <path
+              d="m393-165 279-335H492l36-286-253 366h154l-36 255Zm-73 85 40-280H160l360-520h80l-40 320h240L400-80h-80Zm154-396Z"
+            />
+          </svg>
+        </div>
+        <p class="boot__text">Loading NSS</p>
+      </div>
+    </nss-app>
+    <noscript>
+      <p style="padding: 24px; font-family: system-ui">
+        NSS is a progressive web app and needs JavaScript enabled to run.
+      </p>
+    </noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
