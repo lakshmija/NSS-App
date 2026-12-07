@@ -6,10 +6,10 @@ import type { ManifestOptions } from 'vite-plugin-pwa';
  */
 export const manifest = {
   id: '/',
-  name: 'NSS',
-  short_name: 'NSS',
+  name: 'NSS Officer Desk',
+  short_name: 'NSS Desk',
   description:
-    'A fully local, offline-first starter PWA built with Google Material Design 3.',
+    'A local-first, offline NSS officer desk for plans, activities, students, attendance and finance.',
   lang: 'en',
   dir: 'ltr',
   start_url: '/',
@@ -19,7 +19,7 @@ export const manifest = {
   orientation: 'portrait-primary',
   theme_color: '#6750A4',
   background_color: '#FEF7FF',
-  categories: ['productivity', 'utilities'],
+  categories: ['productivity', 'education', 'utilities'],
   icons: [
     {
       src: 'icons/icon-192.png',
@@ -48,16 +48,23 @@ export const manifest = {
   ],
   shortcuts: [
     {
-      name: 'Add a task',
-      short_name: 'Add task',
-      description: 'Open the task list to add something new',
-      url: '/#/tasks',
+      name: 'Dashboard',
+      short_name: 'Home',
+      description: 'Open the NSS Officer Desk dashboard',
+      url: '/#/dashboard',
+      icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
+    },
+    {
+      name: 'Action Plan',
+      short_name: 'Plan',
+      description: 'Open the annual action plan placeholder',
+      url: '/#/action-plan',
       icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
     },
     {
       name: 'Settings',
       short_name: 'Settings',
-      description: 'Theme, install and storage options',
+      description: 'Unit profile, appearance and local storage',
       url: '/#/settings',
       icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
     },

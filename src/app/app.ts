@@ -1,16 +1,27 @@
-import { icon, type IconName } from './icons';
-import { formatBytes } from './lib/format';
 import {
-  isRouteId,
-  parseRoute,
-  routeToHash,
-  type RouteId,
-} from './lib/route';
+  createSettingsRepository,
+  type SettingsRepository,
+} from '../data/settings-repository';
+import { createDatabase, type NssDatabase } from '../data/db';
+import { removeLegacyTaskStorage } from '../data/legacy';
 import {
-  createMemoryStorage,
-  createTaskStore,
-  type TaskStore,
-} from './lib/tasks';
+  createDefaultUnitProfile,
+  type UnitProfile,
+  type UnitProfileInput,
+} from '../domain/settings';
+import { renderDashboard } from '../features/dashboard/dashboard-page';
+import { renderMore } from '../features/more/more-page';
+import { getModulePlaceholder } from '../features/placeholders/module-placeholders';
+import { renderPlaceholder } from '../features/placeholders/placeholder-page';
+import { saveSettingsProfile } from '../features/settings/settings-actions';
+import { renderSettings } from '../features/settings/settings-page';
+import {
+  readStorageSnapshot,
+  requestPersistentStorage,
+  UNKNOWN_STORAGE,
+  type StorageSnapshot,
+} from '../pwa/storage';
+import { icon } from '../shared/icons';
 import {
   applyTheme,
   DARK_SCHEME_QUERY,
@@ -20,10 +31,19 @@ import {
   saveThemeMode,
   watchSystemTheme,
   type ThemeMode,
-} from './lib/theme';
-import { renderHome } from './pages/home';
-import { renderSettings } from './pages/settings';
-import { renderTasks } from './pages/tasks';
+} from '../shared/theme';
+import {
+  isNavItemActive,
+  PRIMARY_NAV,
+  ROUTE_TITLES,
+  SECONDARY_NAV,
+} from './navigation';
+import {
+  isRouteId,
+  parseRoute,
+  routeToHash,
+  type RouteId,
+} from './route';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -45,22 +65,6 @@ interface RadioLike extends HTMLElement {
   value: string;
 }
 
-const NAV_ITEMS: ReadonlyArray<{
-  route: RouteId;
-  label: string;
-  icon: IconName;
-}> = [
-  { route: 'home', label: 'Home', icon: 'home' },
-  { route: 'tasks', label: 'Tasks', icon: 'checklist' },
-  { route: 'settings', label: 'Settings', icon: 'settings' },
-];
-
-const ROUTE_TITLES: Record<RouteId, string> = {
-  home: 'NSS',
-  tasks: 'Tasks',
-  settings: 'Settings',
-};
-
 function safeLocalStorage(): Storage | null {
   try {
     return window.localStorage;
@@ -69,19 +73,32 @@ function safeLocalStorage(): Storage | null {
   }
 }
 
+function readProfileField(form: HTMLFormElement, name: string): string {
+  const field = form.querySelector<TextFieldLike>(`[name="${name}"]`);
+  return typeof field?.value === 'string' ? field.value : '';
+}
+
 export class NssApp extends HTMLElement {
   private readonly storage: Storage | null;
-  private readonly store: TaskStore;
+  private readonly db: NssDatabase;
+  private readonly settingsRepository: SettingsRepository;
 
   private route: RouteId;
   private themeMode: ThemeMode;
+  private profile: UnitProfile;
+  private profileError: string | null = null;
+  private settingsFieldErrors: Record<string, string> = {};
+  private settingsSaving = false;
+  private settingsSaved = false;
+  private storageSnapshot: StorageSnapshot = { ...UNKNOWN_STORAGE };
+  private storageRequesting = false;
+
   private installPrompt: BeforeInstallPromptEvent | null = null;
   private installed: boolean;
   private offlineReady = false;
   private swRegistered = false;
   private snackbarTimer: number | undefined;
   private snackbarAction: (() => void) | null = null;
-  private unsubscribeStore: (() => void) | null = null;
   private stopWatchingTheme: (() => void) | null = null;
   private bound = false;
 
@@ -89,8 +106,14 @@ export class NssApp extends HTMLElement {
     super();
 
     this.storage = safeLocalStorage();
-    this.store = createTaskStore(this.storage ?? createMemoryStorage());
+    // Remove the disposable M0 demo task key. It was never NSS domain data.
+    removeLegacyTaskStorage(this.storage);
+
+    this.db = createDatabase();
+    this.settingsRepository = createSettingsRepository(this.db);
+
     this.themeMode = loadThemeMode(this.storage);
+    this.profile = createDefaultUnitProfile();
     this.route = parseRoute(window.location.hash);
     this.installed =
       window.matchMedia('(display-mode: standalone)').matches ||
@@ -131,10 +154,6 @@ export class NssApp extends HTMLElement {
       this.handleControllerChange,
     );
 
-    this.unsubscribeStore = this.store.subscribe(() => {
-      this.renderRoute();
-    });
-
     this.stopWatchingTheme = watchSystemTheme(() => {
       if (this.themeMode !== 'system') return;
       applyTheme('system');
@@ -143,6 +162,8 @@ export class NssApp extends HTMLElement {
     });
 
     this.handleScroll();
+    void this.loadProfile();
+    void this.refreshStorageStatus(true);
   }
 
   disconnectedCallback(): void {
@@ -163,8 +184,6 @@ export class NssApp extends HTMLElement {
       this.handleControllerChange,
     );
 
-    this.unsubscribeStore?.();
-    this.unsubscribeStore = null;
     this.stopWatchingTheme?.();
     this.stopWatchingTheme = null;
 
@@ -177,7 +196,7 @@ export class NssApp extends HTMLElement {
 
   /** Called by the PWA bootstrap when a new service worker is waiting. */
   notifyUpdateAvailable(reload: () => void): void {
-    this.showSnackbar('A new version of NSS is ready.', {
+    this.showSnackbar('A new version of NSS Officer Desk is ready.', {
       label: 'Reload',
       run: reload,
     });
@@ -188,7 +207,7 @@ export class NssApp extends HTMLElement {
     this.offlineReady = true;
     this.updateChrome();
     if (this.route === 'settings') this.renderRoute();
-    this.showSnackbar('Offline cache ready — NSS now works without a network.');
+    this.showSnackbar('Offline cache ready — the app shell now works without a network.');
   }
 
   /** Called when the service worker registration succeeds. */
@@ -209,6 +228,26 @@ export class NssApp extends HTMLElement {
     this.showSnackbar('Offline caching is unavailable in this browser.');
   }
 
+  private async loadProfile(): Promise<void> {
+    try {
+      this.profile = await this.settingsRepository.load();
+      this.profileError = null;
+    } catch {
+      this.profileError =
+        'The stored unit profile is unreadable. Defaults are shown; saving will replace the unreadable record.';
+    }
+    this.renderRoute();
+  }
+
+  private async refreshStorageStatus(request: boolean): Promise<void> {
+    this.storageSnapshot = request
+      ? await requestPersistentStorage()
+      : await readStorageSnapshot();
+    if (this.route === 'dashboard' || this.route === 'settings') {
+      this.renderRoute();
+    }
+  }
+
   private render(): void {
     this.innerHTML = this.shellTemplate();
     this.renderRoute();
@@ -218,35 +257,45 @@ export class NssApp extends HTMLElement {
     const main = this.querySelector<HTMLElement>('#main');
     if (!main) return;
 
-    const tasks = this.store.snapshot;
-    const openTasks = tasks.filter((task) => !task.done).length;
-
     switch (this.route) {
-      case 'home':
-        main.innerHTML = renderHome({
-          openTasks,
-          completedTasks: tasks.length - openTasks,
-          installAvailable: this.installPrompt !== null,
+      case 'dashboard':
+        main.innerHTML = renderDashboard({
+          profile: this.profile,
+          profileError: this.profileError,
+          storage: this.storageSnapshot,
+          online: this.isOnline,
           offlineReady: this.offlineReady,
+          version: __APP_VERSION__,
         });
-        break;
-      case 'tasks':
-        main.innerHTML = renderTasks({ tasks });
         break;
       case 'settings':
         main.innerHTML = renderSettings({
+          profile: this.profile,
+          profileError: this.profileError,
+          fieldErrors: this.settingsFieldErrors,
+          saving: this.settingsSaving,
+          saved: this.settingsSaved,
           themeMode: this.themeMode,
           installed: this.installed,
           canInstall: this.installPrompt !== null,
           isIos: this.isIos,
-          taskCount: tasks.length,
           version: __APP_VERSION__,
           online: this.isOnline,
           offlineReady: this.offlineReady,
           swRegistered: this.swRegistered,
+          storage: this.storageSnapshot,
+          storageRequesting: this.storageRequesting,
         });
-        void this.updateStorageUsage();
         break;
+      case 'more':
+        main.innerHTML = renderMore({ links: SECONDARY_NAV });
+        break;
+      default: {
+        const module = getModulePlaceholder(this.route);
+        main.innerHTML = module
+          ? renderPlaceholder(module)
+          : `<div class="page"><p>Page not found.</p></div>`;
+      }
     }
 
     this.updateChrome();
@@ -256,8 +305,7 @@ export class NssApp extends HTMLElement {
     const title = ROUTE_TITLES[this.route];
     const appTitle = this.querySelector<HTMLElement>('#app-title');
     if (appTitle) appTitle.textContent = title;
-    document.title =
-      this.route === 'home' ? 'NSS · Local-first Material PWA' : `${title} · NSS`;
+    document.title = `${title} · NSS Officer Desk`;
 
     const dot = this.querySelector<HTMLElement>('#status-dot');
     const statusLabel = this.querySelector<HTMLElement>('#status-label');
@@ -265,21 +313,24 @@ export class NssApp extends HTMLElement {
       const ready = this.offlineReady;
       dot.className = `status-dot${ready ? ' status-dot--ready' : ''}`;
       statusLabel.textContent = !this.isOnline
-        ? 'Offline · cached app'
+        ? ready
+          ? 'Offline · cached app'
+          : 'Offline · shell not cached'
         : ready
-          ? 'Ready offline'
+          ? 'Online · ready offline'
           : this.swRegistered
-            ? 'Caching for offline'
+            ? 'Online · caching shell'
             : 'Online · local-first';
     }
 
-    for (const button of this.querySelectorAll<HTMLElement>('[data-route]')) {
-      if (button.classList.contains('nav-item')) {
-        if (button.dataset.route === this.route) {
-          button.setAttribute('aria-current', 'page');
-        } else {
-          button.removeAttribute('aria-current');
-        }
+    for (const button of this.querySelectorAll<HTMLElement>(
+      '.nav-bar [data-route]',
+    )) {
+      const route = button.dataset.route;
+      if (isRouteId(route) && isNavItemActive(route, this.route)) {
+        button.setAttribute('aria-current', 'page');
+      } else {
+        button.removeAttribute('aria-current');
       }
     }
 
@@ -323,6 +374,8 @@ export class NssApp extends HTMLElement {
     const next = parseRoute(window.location.hash);
     if (next === this.route) return;
     this.route = next;
+    this.settingsFieldErrors = {};
+    this.settingsSaved = false;
     this.renderRoute();
     window.scrollTo(0, 0);
     this.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true });
@@ -336,7 +389,7 @@ export class NssApp extends HTMLElement {
   private readonly handleBeforeInstallPrompt = (event: Event): void => {
     event.preventDefault();
     this.installPrompt = event as BeforeInstallPromptEvent;
-    if (this.route === 'home' || this.route === 'settings') {
+    if (this.route === 'dashboard' || this.route === 'settings') {
       this.renderRoute();
     }
   };
@@ -345,12 +398,14 @@ export class NssApp extends HTMLElement {
     this.installed = true;
     this.installPrompt = null;
     this.renderRoute();
-    this.showSnackbar('NSS is installed. Launch it from your home screen.');
+    this.showSnackbar('NSS Officer Desk is installed. Launch it from your home screen.');
   };
 
   private readonly handleOnlineChange = (): void => {
     this.updateChrome();
-    if (this.route === 'settings') this.renderRoute();
+    if (this.route === 'dashboard' || this.route === 'settings') {
+      this.renderRoute();
+    }
   };
 
   private readonly handleControllerChange = (): void => {
@@ -383,17 +438,6 @@ export class NssApp extends HTMLElement {
       return;
     }
 
-    const dialogAction = target.closest<HTMLElement>('[data-dialog]');
-    if (dialogAction) {
-      this.handleDialogAction(dialogAction.dataset.dialog);
-      return;
-    }
-
-    if (target instanceof HTMLDialogElement && target.id === 'clear-dialog') {
-      target.close();
-      return;
-    }
-
     const themeOption = target.closest<HTMLElement>('[data-theme-option]');
     if (themeOption) {
       const mode = themeOption.dataset.themeOption;
@@ -404,36 +448,14 @@ export class NssApp extends HTMLElement {
       return;
     }
 
-    const deleteButton = target.closest<HTMLElement>('[data-delete-task]');
-    if (deleteButton) {
-      const id = deleteButton.dataset.deleteTask;
-      if (id) {
-        this.store.remove(id);
-        this.showSnackbar('Task deleted.');
-      }
-      return;
-    }
-
     const actionEl = target.closest<HTMLElement>('[data-action]');
     const action = actionEl?.dataset.action;
-    if (action === 'add-task') {
-      this.navigate('tasks');
-      window.requestAnimationFrame(() => {
-        this.querySelector<TextFieldLike>('#task-input')?.focus();
-      });
-      return;
-    }
     if (action === 'install') {
       void this.promptInstall();
       return;
     }
-    if (action === 'clear-completed') {
-      this.store.clearCompleted();
-      this.showSnackbar('Completed tasks cleared.');
-      return;
-    }
-    if (action === 'clear-all') {
-      this.querySelector<HTMLDialogElement>('#clear-dialog')?.showModal();
+    if (action === 'request-persistent-storage') {
+      void this.requestStorage();
       return;
     }
 
@@ -449,13 +471,6 @@ export class NssApp extends HTMLElement {
     const target = event.target;
     if (!(target instanceof Element)) return;
 
-    const checkbox = target.closest<HTMLElement>('md-checkbox[data-task-id]');
-    if (checkbox) {
-      const id = checkbox.dataset.taskId;
-      if (id) this.store.toggle(id);
-      return;
-    }
-
     const radio = target.closest<RadioLike>('md-radio[name="appearance"]');
     if (radio && isThemeMode(radio.value)) {
       this.setThemeMode(radio.value);
@@ -463,41 +478,58 @@ export class NssApp extends HTMLElement {
   };
 
   private readonly handleSubmit = (event: Event): void => {
-    const form = (event.target as Element | null)?.closest?.('#task-form');
+    const form = (event.target as Element | null)?.closest?.('#settings-form');
     if (!(form instanceof HTMLFormElement)) return;
 
     event.preventDefault();
-    const field = form.querySelector<TextFieldLike>('#task-input');
-    const task = this.store.add(field?.value ?? '');
+    if (this.settingsSaving) return;
 
-    if (!task) {
-      field?.focus();
-      this.showSnackbar('Give your task a name first.');
-      return;
-    }
+    const input: UnitProfileInput = {
+      schoolName: readProfileField(form, 'schoolName'),
+      nssUnitNumber: readProfileField(form, 'nssUnitNumber'),
+      programmeOfficerName: readProfileField(form, 'programmeOfficerName'),
+      reportHeaderNote: readProfileField(form, 'reportHeaderNote'),
+    };
 
-    this.showSnackbar('Task added.');
-    window.requestAnimationFrame(() => {
-      this.querySelector<TextFieldLike>('#task-input')?.focus();
+    this.settingsSaving = true;
+    this.settingsSaved = false;
+    this.settingsFieldErrors = {};
+    this.renderRoute();
+
+    void saveSettingsProfile(this.settingsRepository, input).then((result) => {
+      this.settingsSaving = false;
+
+      if (!result.ok) {
+        this.settingsFieldErrors = result.fieldErrors;
+        this.settingsSaved = false;
+        this.showSnackbar(result.message);
+        this.renderRoute();
+        return;
+      }
+
+      this.profile = result.profile;
+      this.profileError = null;
+      this.settingsFieldErrors = {};
+      this.settingsSaved = true;
+      this.renderRoute();
+      this.showSnackbar('Unit profile saved on this device.');
     });
   };
 
-  private handleDialogAction(action: string | undefined): void {
-    const dialog = this.querySelector<HTMLDialogElement>('#clear-dialog');
-    if (action === 'cancel') {
-      dialog?.close();
-      return;
-    }
-    if (action !== 'confirm') return;
+  private async requestStorage(): Promise<void> {
+    if (this.storageRequesting) return;
+    this.storageRequesting = true;
+    if (this.route === 'settings') this.renderRoute();
 
-    this.store.clear();
-    this.themeMode = 'system';
-    saveThemeMode('system', this.storage);
-    applyTheme('system');
-    this.updateThemeToggle();
-    dialog?.close();
-    this.renderRoute();
-    this.showSnackbar('Local data cleared. Theme reset to system.');
+    this.storageSnapshot = await requestPersistentStorage();
+    this.storageRequesting = false;
+    if (this.route === 'settings') this.renderRoute();
+
+    this.showSnackbar(
+      this.storageSnapshot.persisted === true
+        ? 'Persistent storage granted.'
+        : 'The browser did not grant persistent storage. Data stays local but may be evicted under storage pressure.',
+    );
   }
 
   private async promptInstall(): Promise<void> {
@@ -511,29 +543,13 @@ export class NssApp extends HTMLElement {
       if (choice.outcome === 'accepted') {
         this.installed = true;
         this.renderRoute();
-        this.showSnackbar('NSS is installing…');
+        this.showSnackbar('NSS Officer Desk is installing…');
       } else {
         this.showSnackbar('Installation cancelled.');
       }
     } catch {
       this.installPrompt = null;
       this.showSnackbar('Installation is not available in this browser.');
-    }
-  }
-
-  private async updateStorageUsage(): Promise<void> {
-    const element = this.querySelector<HTMLElement>('[data-storage-usage]');
-    if (!element) return;
-
-    try {
-      const estimate = await navigator.storage?.estimate?.();
-      if (!element.isConnected) return;
-      element.textContent =
-        estimate?.usage === undefined
-          ? 'stored locally'
-          : `${formatBytes(estimate.usage)} used`;
-    } catch {
-      if (element.isConnected) element.textContent = 'stored locally';
     }
   }
 
@@ -581,14 +597,14 @@ export class NssApp extends HTMLElement {
 
   private shellTemplate(): string {
     return `
-      <div class="app-shell">
+      <div class="app-shell" data-testid="app-shell">
         <header class="app-bar" id="app-bar">
-          <span class="app-bar__mark" aria-hidden="true">${icon('bolt')}</span>
+          <span class="app-bar__mark" aria-hidden="true">${icon('school')}</span>
           <div class="app-bar__text">
-            <span class="app-bar__title" id="app-title">NSS</span>
+            <span class="app-bar__title" id="app-title">NSS Officer Desk</span>
             <span class="app-bar__subtitle" id="app-status">
               <span class="status-dot" id="status-dot"></span>
-              <span id="status-label">Starting…</span>
+              <span id="status-label" data-testid="status-label">Starting…</span>
             </span>
           </div>
           <md-icon-button id="theme-toggle" aria-label="Switch theme">
@@ -599,7 +615,7 @@ export class NssApp extends HTMLElement {
         <main class="app-main" id="main" tabindex="-1"></main>
 
         <nav class="nav-bar" aria-label="Primary">
-          ${NAV_ITEMS.map(
+          ${PRIMARY_NAV.map(
             (item) => `
             <button class="nav-item" type="button" data-route="${item.route}">
               <span class="nav-item__icon">${icon(item.icon)}</span>
@@ -619,21 +635,6 @@ export class NssApp extends HTMLElement {
             ></button>
           </div>
         </div>
-
-        <dialog class="dialog" id="clear-dialog" aria-labelledby="clear-dialog-title">
-          <div class="dialog__icon">${icon('deleteSweep')}</div>
-          <h2 class="dialog__title" id="clear-dialog-title">Clear local data?</h2>
-          <p class="dialog__body">
-            This deletes every task and resets your theme preference on this
-            device. There is no server copy, so it cannot be undone.
-          </p>
-          <div class="dialog__actions">
-            <md-text-button data-dialog="cancel">Cancel</md-text-button>
-            <md-filled-button class="button-danger" data-dialog="confirm">
-              Delete everything
-            </md-filled-button>
-          </div>
-        </dialog>
       </div>
     `;
   }

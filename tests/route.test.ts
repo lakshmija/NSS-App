@@ -1,32 +1,51 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, pluralize } from '../src/lib/format';
+import { formatBytes, pluralize } from '../src/shared/format';
 import {
   DEFAULT_ROUTE,
   isRouteId,
+  isSecondaryRoute,
   parseRoute,
   routeToHash,
-} from '../src/lib/route';
+} from '../src/app/route';
+import { isNavItemActive } from '../src/app/navigation';
 
 describe('hash router', () => {
-  it('parses known routes', () => {
-    expect(parseRoute('#/home')).toBe('home');
-    expect(parseRoute('#/tasks')).toBe('tasks');
+  it('parses every planned module route', () => {
+    expect(parseRoute('#/dashboard')).toBe('dashboard');
+    expect(parseRoute('#/action-plan')).toBe('action-plan');
+    expect(parseRoute('#/activities')).toBe('activities');
+    expect(parseRoute('#/students')).toBe('students');
+    expect(parseRoute('#/attendance')).toBe('attendance');
+    expect(parseRoute('#/finance')).toBe('finance');
+    expect(parseRoute('#/reports')).toBe('reports');
+    expect(parseRoute('#/more')).toBe('more');
     expect(parseRoute('#/settings')).toBe('settings');
-    expect(parseRoute('#/tasks?new=1')).toBe('tasks');
+    expect(parseRoute('#/students?new=1')).toBe('students');
   });
 
-  it('falls back to home for unknown or empty hashes', () => {
+  it('falls back to the dashboard for unknown or empty hashes', () => {
     expect(parseRoute('')).toBe(DEFAULT_ROUTE);
     expect(parseRoute('#')).toBe(DEFAULT_ROUTE);
     expect(parseRoute('#/nope')).toBe(DEFAULT_ROUTE);
     expect(parseRoute('#//settings')).toBe('settings');
   });
 
-  it('round-trips route ids', () => {
-    expect(routeToHash('tasks')).toBe('#/tasks');
+  it('round-trips route ids and classifies secondary routes', () => {
+    expect(routeToHash('students')).toBe('#/students');
     expect(parseRoute(routeToHash('settings'))).toBe('settings');
-    expect(isRouteId('home')).toBe(true);
-    expect(isRouteId('nope')).toBe(false);
+    expect(isRouteId('dashboard')).toBe(true);
+    expect(isRouteId('tasks')).toBe(false);
+    expect(isSecondaryRoute('finance')).toBe(true);
+    expect(isSecondaryRoute('activities')).toBe(false);
+  });
+
+  it('keeps More active while a secondary destination is open', () => {
+    expect(isNavItemActive('more', 'more')).toBe(true);
+    expect(isNavItemActive('more', 'settings')).toBe(true);
+    expect(isNavItemActive('more', 'attendance')).toBe(true);
+    expect(isNavItemActive('more', 'dashboard')).toBe(false);
+    expect(isNavItemActive('students', 'students')).toBe(true);
+    expect(isNavItemActive('students', 'activities')).toBe(false);
   });
 });
 
@@ -43,8 +62,8 @@ describe('format helpers', () => {
   });
 
   it('pluralizes counts', () => {
-    expect(pluralize(0, 'task')).toBe('0 tasks');
-    expect(pluralize(1, 'task')).toBe('1 task');
-    expect(pluralize(2, 'task')).toBe('2 tasks');
+    expect(pluralize(0, 'student')).toBe('0 students');
+    expect(pluralize(1, 'student')).toBe('1 student');
+    expect(pluralize(2, 'student')).toBe('2 students');
   });
 });

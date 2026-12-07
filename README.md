@@ -1,174 +1,223 @@
-# NSS
+# NSS Officer Desk
 
-A fully local, offline-first progressive web app scaffold built with
-**Google Material Design 3** for mobile.
+A local-first, offline-first progressive web app for one National Service Scheme
+(NSS) Programme Officer. The target product manages an academic-year action plan,
+activities, students, attendance, hours, funds, expenses and auditable reports on
+a phone.
 
-No backend, no accounts, no CDN, no Google Fonts, no telemetry. Every byte the
-installed app needs — JavaScript, styles, Roboto, Material Symbols, icons and
-the web app manifest — is bundled into the build and precached by a Workbox
-service worker.
+> **Status: M1 app foundation complete (`0.2.0`). Domain modules are not
+> implemented yet.** The app now has typed IndexedDB/Dexie storage, an editable
+> unit profile, navigation placeholders for every planned module and a verified
+> offline app shell. It does **not** yet record students, attendance, activities
+> or finance. Do not treat the placeholder screens as finished features.
 
-## Stack
+## What the finished app will do
 
-| Concern              | Choice                                                        |
-| -------------------- | ------------------------------------------------------------- |
-| Build                | [Vite](https://vite.dev) 8                                     |
-| Language             | TypeScript 5.9 (strict)                                        |
-| UI components        | [`@material/web`](https://github.com/material-components/material-web) 2.5 — Google's official Material 3 web components |
-| Design system        | Material Design 3 baseline tokens (light + dark), Roboto, Material Symbols |
-| PWA                  | [`vite-plugin-pwa`](https://vite-pwa-org.netlify.app) + Workbox `generateSW` |
-| Persistence          | `localStorage` only                                            |
-| Tests                | Vitest (unit + build verification)                             |
+- Maintain multiple academic years and annual action plans, including copying a
+  prior plan into a new year.
+- Protect read-only prescribed NSS activity definitions while allowing editable
+  custom activities.
+- Record main activities, two-level subactivities and multiple dated sessions.
+- Count parent and child activity hours separately (intentional double counting)
+  and derive student credit from Present status in subactivity sessions.
+- Maintain regular meeting attendance separately from activity attendance.
+- Keep two NSS batches/years of student history without deleting graduates.
+- Track incoming funds and outgoing expenses in integer paise, with audit-safe
+  reversal/replacement corrections and event funding categories.
+- Produce PDF and Excel reports, including a dedicated fundraiser report.
+- Work offline with all NSS data stored on the device in IndexedDB.
 
-## Quick start
+Full requirements: [`docs/PRODUCT_REQUIREMENTS.md`](docs/PRODUCT_REQUIREMENTS.md).
+Domain rules: [`docs/DOMAIN_MODEL.md`](docs/DOMAIN_MODEL.md).
+Architecture: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+Milestones: [`docs/ROADMAP.md`](docs/ROADMAP.md).
+Decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md).
+Agent instructions: [`AGENTS.md`](AGENTS.md).
 
-Requirements: **Node 22.12+** (see `.nvmrc`).
+## Current M1 foundation
+
+| Concern | Choice |
+| --- | --- |
+| Build | Vite 8 |
+| Language | TypeScript 5.9, strict, `noUncheckedIndexedAccess` |
+| UI | Lit 3 + `@material/web` 2.5 (Material 3) |
+| Routing | Dependency-free hash router (`#/...`) |
+| PWA | `vite-plugin-pwa` + Workbox full-shell precache |
+| Persistence | Dexie 4 + IndexedDB, schema version 2 |
+| Validation | Zod at form and IndexedDB-row boundaries |
+| Unit tests | Vitest + `fake-indexeddb` for Dexie/migration tests |
+| Browser test | Playwright (installed Chrome) for shell, navigation, persistence and offline reopen |
+| Lint | ESLint + typescript-eslint |
+| CI | `npm run verify` |
+
+Implemented in M1:
+
+- Typed `src/domain`, `src/data`, `src/shared`, `src/features`, `src/app` and
+  `src/pwa` boundaries.
+- Versioned Dexie database with an explicit v1 -> v2 migration and fixture test.
+- Editable unit profile: school name, NSS unit number, Programme Officer name and
+  an optional report-header note. Saves are reported only after the IndexedDB
+  transaction commits.
+- Navigation placeholders for Dashboard, Action Plan, Activities, Students,
+  Attendance, Finance, Reports and Settings. Primary destinations are on the
+  bottom navigation; the rest sit behind **More**.
+- Persistent-storage request, quota display and honest denial/unsupported states.
+- Visible online/offline shell status, service-worker update prompt and install
+  guidance.
+- One-time removal of the disposable M0 demo task key from `localStorage`.
+- Locally bundled Roboto and Material Symbols; no CDN or remote fonts.
+- Installable 192/512 any + maskable icons, Apple touch icon and shortcuts.
+- Workbox service worker that precaches the complete app shell and works after
+  the network is switched off (production build only).
+
+## Requirements
+
+- Node **22.12+** (see `.nvmrc`).
+- npm (the lockfile is `package-lock.json`).
+- Chrome or Edge installed for the Playwright browser test. No Playwright browser
+  download is required because the test uses the installed Chrome channel.
+
+If `node`/`npm` is not on your shell PATH, activate fnm/nvm first.
+
+## Development commands
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
+npm run dev          # http://localhost:5173
+npm run build        # tsc --noEmit && vite build
+npm run preview      # http://localhost:4173; required to test the PWA
+npm run typecheck
+npm run lint
+npm test             # Vitest unit/integration suites
+npm run test:e2e     # Playwright shell/navigation/persistence/offline test
+npm run verify       # lint + tests + build + production PWA/offline audit
+npm run icons        # regenerate PNG icons (dev-only sharp dependency)
 ```
 
-Production build and local preview:
+`npm run verify` is the release gate. It checks the manifest, icon sizes, service
+worker precache, mobile meta tags, the bundle-size guard and that built HTML/CSS/JS
+contains **zero remote origins**.
+
+Run one unit test file:
 
 ```bash
-npm run build
-npm run preview    # http://localhost:4173
+npx vitest run tests/settings.test.ts
 ```
 
-Other scripts:
+Vitest runs in the `node` environment. Dexie tests use `fake-indexeddb`. A DOM
+environment (jsdom or happy-dom) has not been added because component tests are
+not introduced yet; the browser journey is covered by Playwright instead.
 
-```bash
-npm test           # 27 unit tests (manifest, tasks, theme, router, templates)
-npm run typecheck  # tsc --noEmit
-npm run verify     # tests + build + production-output/PWA verification
-npm run icons      # regenerate PNG icons from the generated Material mark
-```
+## Testing the PWA locally
 
-`npm run verify` is the one to run before shipping. It fails if the manifest is
-not linked, an icon is missing or the wrong size, the service worker does not
-precache the shell and fonts, or any HTML/CSS/JS references a remote origin.
+1. `npm run build && npm run preview`
+2. Open `http://localhost:4173` in Chrome or Edge.
+3. Install from the address bar (headless browsers do not emit
+   `beforeinstallprompt`).
+4. In DevTools -> Application, check Manifest, Service Workers and Cache Storage.
+5. Stop the preview server and reload: the cached shell should still open.
 
-## Why "completely local"?
+The service worker is intentionally skipped in `vite dev` to avoid stale caches.
+The Playwright test automates the equivalent production check: first load,
+navigation, settings persistence across reload, then an offline reload with the
+network disabled.
 
-- **No runtime network dependency.** `scripts/verify-build.mjs` scans the built
-  HTML, CSS and JS for remote origins and reports `0 remote references`.
-- **Self-hosted type.** Roboto comes from `@fontsource/roboto`; icons come from
-  `@material-symbols/svg-400` and are inlined as SVG. There is no
-  `fonts.googleapis.com` or icon-font request.
-- **Everything is precached.** The generated Workbox worker precaches the app
-  shell, CSS, JS, fonts, icons, manifest and `theme-init.js` (19 unique cache
-  entries in the current build), with `navigateFallback: /index.html`.
-- **Local state only.** Tasks and the theme choice are stored in `localStorage`;
-  there is no sync, API call, analytics or remote storage.
-- **Installable.** Standalone display, maskable + regular 192/512 icons, Apple
-  touch icon, shortcuts, theme colour and safe-area handling for notched phones.
+## Local data and privacy model
 
-## Material Design 3
+- **All NSS data lives in IndexedDB on the device.** `localStorage` is only for
+  non-sensitive UI preferences such as theme. The old demo task key is removed.
+- No backend, cloud database, accounts, sync, analytics, telemetry, remote logging
+  or runtime data requests.
+- No CDN scripts, fonts, styles or images. Everything is bundled locally.
+- The app requests persistent storage where supported and explains browser
+  eviction/backup limitations. There is no cloud copy.
+- No login is required. Device and browser-profile access is the security
+  boundary; anyone with the unlocked device/browser profile can read the records.
+- The unit profile currently stores school name, unit number, officer name and an
+  optional report note. It does not store student or financial records yet.
 
-The app uses the official `@material/web` components (`md-filled-button`,
-`md-text-button`, `md-outlined-button`, `md-icon-button`, `md-fab`,
-`md-checkbox`, `md-radio`, `md-outlined-text-field`) plus hand-built M3 surfaces
-(navigation bar, top app bar, cards, chips, snackbar, dialog) driven by system
-tokens.
+Do not deploy, host, publish or add a native wrapper without explicit approval.
+Hosting static app files is not the same as sending application data to a server,
+but the deployment choice still needs the user's decision.
 
-`src/styles/tokens.css` contains the complete baseline M3 colour roles,
-typescale, shape, elevation, motion and state tokens for both light and dark
-schemes. Theme selection is `system | light | dark`, persisted locally, with a
-synchronous `public/theme-init.js` bootstrap so there is no flash of the wrong
-theme.
+## Installation on a phone
+
+PWA service workers require a **secure context**: HTTPS or localhost. The first
+install method is unresolved until the officer's phone OS/browser is known.
+
+Viable options:
+
+1. **HTTPS static hosting** with approval. Only the static app files are hosted;
+   NSS records remain on the device.
+2. **A local/native wrapper** if strict local packaging is required. This needs
+   approval and extra toolchain/SDK setup.
+3. **Localhost** for development only, not as the phone install strategy.
+
+An HTTP LAN URL or a `file://` copy is **not** a reliable install path. Do not
+assume either one works. See
+[`docs/DECISIONS.md`](docs/DECISIONS.md#adr-011---pwa-installation-and-hosting-are-unresolved).
+
+The M1 offline shell was verified with a production build on localhost using
+Playwright and installed Chrome. Real phone installation has **not** been
+verified because the phone OS/browser and install method are still unresolved.
+
+## Backup and restore
+
+Backup is planned but **not implemented**. The intended design is a versioned
+JSON snapshot of all IndexedDB tables plus metadata:
+
+- validate the file before writing;
+- show a preview with record counts;
+- require explicit replace/merge choice and confirmation;
+- never silently overwrite existing data.
+
+Manual backup is the recovery path for browser storage eviction, device loss or
+profile reset. No automatic sync or cloud backup is in scope. Backup/restore is
+useful but not a hard MVP blocker; see
+[`docs/ROADMAP.md`](docs/ROADMAP.md) (M8).
 
 ## Project layout
 
-```
-.
-├── index.html                  # App shell, mobile meta tags, boot screen
-├── pwa.config.ts               # Manifest + Workbox configuration
-├── vite.config.ts              # Vite + PWA plugin + version injection
-├── public/
-│   ├── theme-init.js           # Pre-paint theme bootstrap (classic script)
-│   ├── favicon.svg
-│   ├── favicon-32.png
-│   ├── apple-touch-icon.png
-│   ├── icons/                  # 192/512 any + maskable PNGs
-│   └── robots.txt
-├── scripts/
-│   ├── generate-icons.mjs      # SVG → PNG icon pipeline (sharp)
-│   └── verify-build.mjs        # Production PWA/offline audit
-├── src/
-│   ├── main.ts                 # Component + style imports, PWA registration
-│   ├── app.ts                  # <nss-app> shell, routing, actions, snackbar
-│   ├── icons.ts                # Inlined Material Symbols
-│   ├── lib/                    # theme, tasks, route, format, html, pwa
-│   ├── pages/                  # home, tasks, settings templates
-│   └── styles/                 # tokens.css + app.css
-└── tests/                      # Vitest suites
+```text
+index.html                 # app shell, mobile meta tags, boot screen
+pwa.config.ts              # manifest + Workbox configuration
+vite.config.ts             # Vite + PWA plugin + version injection
+playwright.config.ts       # installed-Chrome browser journey
+eslint.config.js           # flat ESLint + typescript-eslint config
+public/                    # theme bootstrap, icons, favicon, robots
+scripts/
+  generate-icons.mjs       # SVG -> PNG icon pipeline
+  verify-build.mjs         # production PWA/offline audit
+src/
+  app/                     # <nss-app> shell, navigation, hash route table
+  data/                    # Dexie schema, migrations, repositories, Zod schemas
+  domain/                  # pure domain types and rules
+  features/                # dashboard, settings, more and module placeholders
+  pwa/                     # service-worker registration and storage status
+  shared/                  # icons, theme, formatting and escaping helpers
+  styles/                  # M3 tokens + app CSS
+  main.ts                  # component/style imports and PWA registration
+tests/                     # Vitest suites + Playwright e2e journey
+docs/                      # product, domain, architecture, roadmap, ADRs
 ```
 
-## Features in the scaffold
+## Quality and Git rules
 
-- Mobile-first M3 shell with top app bar, bottom navigation bar, safe-area
-  insets, FAB and responsive 640 px column.
-- Three routes (`#/home`, `#/tasks`, `#/settings`) implemented with a dependency
-  free hash router that survives reloads and static hosting.
-- Task CRUD persisted locally, with escaped rendering and a native `<dialog>`
-  confirmation for destructive actions.
-- Theme selection (system/light/dark) and a quick toggle in the app bar.
-- Install prompt handling (`beforeinstallprompt` / `appinstalled`), iOS install
-  guidance, standalone detection.
-- Service-worker update snackbar (`registerType: 'prompt'`, manual registration)
-  and offline-ready status.
-- Accessible semantics: landmarks, `aria-current`, focus management on route
-  change, labelled icon buttons, reduced-motion support.
+- TypeScript strict mode; validate unknown input at boundaries.
+- Keep domain calculations out of components and page templates.
+- Store durations as integer minutes and money as integer paise.
+- Update docs and tests on the same branch as behaviour changes.
+- One branch per milestone (`feature/<scope>` or `chore/<scope>`); use
+  Conventional Commits.
+- Run `npm run verify` before merging. Keep `main` stable.
+- Never force-push, rewrite history, deploy or publish without approval.
 
-## Testing the PWA
+## Next milestone
 
-1. `npm run build && npm run preview`
-2. Open `http://localhost:4173` in Chrome/Edge and install from the address bar
-   (headless browsers do not emit `beforeinstallprompt`).
-3. DevTools → Application:
-   - **Manifest**: name, standalone display, four icons, shortcuts.
-   - **Service Workers**: `sw.js` activated and controlling the page.
-   - **Cache Storage**: `workbox-precache-v2-*` with 19 entries.
-4. Stop the preview server, reload the tab: the app still boots from cache. This
-   is exercised in the verification notes below.
-5. Lighthouse → installability/accessibility checks. (Automated CI runs
-   `npm run verify`; it is not a browser Lighthouse run.)
+M1 is complete. The next milestone is **M2 - Academic years and annual action
+plans** on `feature/m2-action-plans`: explicit academic years, one action plan per
+year, copy-forward without mutating the source, fixed activity-type targets,
+read-only prescribed definitions and editable custom definitions.
 
-## Customising
-
-- **Colours / type scale:** edit `src/styles/tokens.css`, or generate a new M3
-  theme with [Material Theme Builder](https://material-foundation.github.io/material-theme-builder/)
-  and paste the exported `--md-sys-color-*` roles into the light/dark blocks.
-- **Identity:** update `name`, `short_name`, `start_url`, theme colours and
-  shortcuts in `pwa.config.ts`, and the copy in `index.html`.
-- **Icons:** edit the mark in `scripts/generate-icons.mjs`, run `npm run icons`
-  (requires the dev-only `sharp` dependency), then `npm run verify`.
-- **Data:** replace `src/lib/tasks.ts` with IndexedDB for larger local datasets;
-  keep the same store interface and the app stays offline-first.
-
-## Deploying
-
-The build is a plain static site in `dist/`. Any static host works (GitHub
-Pages, Netlify, Cloudflare Pages, an object store, or a local web server).
-
-If you deploy under a sub-path, set Vite's `base` and update `start_url`, `scope`
-and icon paths in `pwa.config.ts` so the service-worker scope still matches.
-Serve over HTTPS (or localhost) — service workers require a secure context.
-
-## Verified locally
-
-```
-npm run verify
-  ✓ 27 unit tests
-  ✓ tsc --noEmit
-  ✓ vite build (19 unique precache entries, ~371 KiB)
-  ✓ manifest linked and installable
-  ✓ all 4 manifest icons match declared sizes
-  ✓ service worker precaches every asset (19 files)
-  ✓ 0 remote origins in built HTML/CSS/JS
-```
-
-Offline reload was also checked by stopping `vite preview` and reloading the
-installed page: navigation was served by the active service worker with no
-console errors.
+Versioning follows semantic versioning. M1 is `0.2.0`; M2 targets `0.3.0`, and
+`1.0.0` is reserved for the M8 release after phone installation is verified.

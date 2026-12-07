@@ -19,8 +19,8 @@ function pngDimensions(path: string): { width: number; height: number } {
 
 describe('web app manifest', () => {
   it('has the fields browsers require for installability', () => {
-    expect(manifest.name).toBe('NSS');
-    expect(manifest.short_name).toBe('NSS');
+    expect(manifest.name).toBe('NSS Officer Desk');
+    expect(manifest.short_name).toBe('NSS Desk');
     expect(manifest.description).toContain('offline');
     expect(manifest.start_url).toBe('/');
     expect(manifest.scope).toBe('/');
@@ -70,7 +70,7 @@ describe('web app manifest', () => {
     }
   });
 
-  it('provides an apple touch icon, favicon and shortcuts', () => {
+  it('provides an apple touch icon, favicon and module shortcuts', () => {
     expect(pngDimensions(resolve(publicDir, 'apple-touch-icon.png'))).toEqual({
       width: 180,
       height: 180,
@@ -82,6 +82,12 @@ describe('web app manifest', () => {
     for (const shortcut of manifest.shortcuts ?? []) {
       expect(shortcut.url).toMatch(/^\/#\//);
     }
+    expect(manifest.shortcuts?.map((shortcut) => shortcut.url)).toContain(
+      '/#/dashboard',
+    );
+    expect(manifest.shortcuts?.map((shortcut) => shortcut.url)).toContain(
+      '/#/settings',
+    );
   });
 
   it('precaches the full app shell for offline use', () => {
