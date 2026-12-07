@@ -1,9 +1,9 @@
 # Architecture - NSS Officer Desk
 
-Status: **M1 implemented (`0.2.0`).** The app foundation, Dexie/IndexedDB data
-layer, editable unit profile, module navigation and offline PWA shell exist.
-Domain features (plans, activities, students, attendance, finance, reports) are
-still placeholders.
+Status: **M2 implemented (`0.3.0`).** The app foundation, Dexie/IndexedDB data
+layer, editable unit profile, academic years, annual action plans, prescribed and
+custom plan definitions, and offline PWA shell exist. Activities, students,
+attendance, finance and reports are still placeholders.
 
 ## 1. Goals and constraints
 
@@ -32,7 +32,7 @@ The repository already contains a working, verified PWA scaffold:
 | Routing | Dependency-free hash router (`#/...`) |
 | PWA | `vite-plugin-pwa` 2 + Workbox `generateSW` |
 | Tests | Vitest (node) + `fake-indexeddb`; Playwright with installed Chrome |
-| Persistence | Dexie 4 + IndexedDB, schema v2; unit profile only |
+| Persistence | Dexie 4 + IndexedDB, schema v3; unit profile, academic years, action plans and definitions |
 | Validation | Zod at settings form and IndexedDB-row boundaries |
 
 ### Decision: keep the Lit scaffold
@@ -71,7 +71,7 @@ big-bang framework rewrite.
 ```text
 src/
   app/        # <nss-app> shell, navigation, route table
-  features/   # dashboard, settings, more, module placeholders
+  features/   # dashboard, action-plan, settings, more, module placeholders
   domain/     # pure domain types and rules
   data/       # Dexie schema, migrations, repositories, Zod schemas
   shared/     # icons, theme, formatting and HTML escaping
@@ -94,12 +94,14 @@ Rules:
 ### IndexedDB through Dexie
 
 - One database (`nss-officer-desk`) with explicit schema versions and migrations.
-- M1 ships schema v2: `settings` (unit profile, indexed by `updatedAt`) and
-  `meta` (schema metadata). The v1 -> v2 upgrade is tested with fixture data.
+- M1 shipped schema v2: `settings` (unit profile, indexed by `updatedAt`) and
+  `meta` (schema metadata). M2 added schema v3 with `academicYears`, `actionPlans`
+  and `activityDefinitions`. Both the v1 -> v2 and v2 -> v3 upgrades are tested
+  with fixture data.
 - Tables are typed; repositories expose intention-revealing operations rather
   than raw table access from components.
-- All multi-record writes (attendance save, import commit, reversal/replacement,
-  restore) run in an IndexedDB transaction.
+- All multi-record writes (plan copy, prescribed import, attendance save, import
+  commit, reversal/replacement, restore) run in an IndexedDB transaction.
 - Never report "saved" until the transaction commits.
 - `localStorage` is limited to non-sensitive UI preferences such as theme. The
   legacy demo task key is removed on first load. It is never used for student,
@@ -108,12 +110,12 @@ Rules:
 ### Tables
 
 The final schema follows `docs/DOMAIN_MODEL.md`. M1 implements `settings` and
-`meta`. Planned tables:
+`meta`; M2 implements `academicYears`, `actionPlans` and `activityDefinitions`.
+Planned tables:
 
-`academicYears`, `actionPlans`, `activityDefinitions`, `activities`, `sessions`,
-`activityAttendance`, `meetings`, `meetingAttendance`, `students`,
-`studentEnrollments`, `expenseCategories`, `financialTransactions`,
-`fundraiserDetails`.
+`activities`, `sessions`, `activityAttendance`, `meetings`, `meetingAttendance`,
+`students`, `studentEnrollments`, `expenseCategories`,
+`financialTransactions`, `fundraiserDetails`.
 
 Add indexes for the queries the UI actually needs, for example:
 

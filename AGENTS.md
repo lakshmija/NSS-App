@@ -6,8 +6,9 @@
 Officer to manage academic-year action plans, activities, students, attendance,
 hours, funds, expenses and reports on a phone.
 
-The repository has completed **M1 - App foundation, local data and PWA shell**
-(`0.2.0`). Domain modules are still placeholders. The blueprint lives in:
+The repository has completed **M2 - Academic years and annual action plans**
+(`0.3.0`). Activities, students, attendance, finance and reports remain
+placeholders. The blueprint lives in:
 
 - `docs/PRODUCT_REQUIREMENTS.md` - confirmed requirements and acceptance criteria.
 - `docs/DOMAIN_MODEL.md` - entities, relationships and calculation rules.
@@ -30,12 +31,17 @@ completion data.
   `#/more` and `#/settings`.
 - Module boundaries exist: `src/app`, `src/domain`, `src/data`, `src/shared`,
   `src/features` and `src/pwa`.
-- **Dexie 4 + IndexedDB is the data layer** (`src/data/db.ts`). Schema v1 -> v2
-  has a tested migration. The unit profile is the only persisted domain record
-  so far. Never put student, attendance, action-plan or financial records in
-  `localStorage`; it is only for the theme preference.
-- Zod validates settings forms and IndexedDB rows at the boundary. A failed
-  IndexedDB write must be shown as a failure, never a success.
+- **Dexie 4 + IndexedDB is the data layer** (`src/data/db.ts`). Schema v3 has
+  tested v1 -> v2 and v2 -> v3 migrations. Persisted domain records are the unit
+  profile, academic years, action plans and plan definitions. Never put student,
+  attendance, action-plan or financial records in `localStorage`; it is only for
+  the theme preference.
+- `src/data/action-plan-repository.ts` enforces prescribed immutability, the
+  single-active-year rule, the explicit reopen-with-reason correction flow and
+  copy-forward isolation. Do not bypass it from UI code.
+- Zod validates settings forms, plan inputs, prescribed imports and IndexedDB rows
+  at the boundary. A failed IndexedDB write must be shown as a failure, never a
+  success.
 - Persistent-storage request, quota display, offline status and update prompt are
   implemented in `src/pwa` and the shell.
 - Current tests run in Vitest's `node` environment with `fake-indexeddb` for Dexie

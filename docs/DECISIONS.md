@@ -87,14 +87,15 @@ records from editing.
 
 **Decision:** Prescribed `ActivityDefinition` records are supplied by the officer
 through configuration/import and are read-only in UI and repository. Custom
-definitions are editable and labelled. The exact import format is unresolved.
+definitions are editable and labelled. The import format was defined in M2
+(ADR-021).
 
 **Consequences:** No prescribed target or definition is hard-coded into the app.
 Tests must prove that prescribed records cannot be renamed, deleted, retyped or
 retargeted. The app may ship an empty prescribed list until the officer supplies
 one.
 
-**Status:** Accepted; import format pending.
+**Status:** Accepted; import format defined in M2 (ADR-021).
 
 ---
 
@@ -365,6 +366,48 @@ Settings are not synced and remain in the device/browser profile.
 
 ---
 
+## ADR-021 - M2 defines the prescribed import format and the archived-year correction flow
+
+**Context:** M2 needs to import externally supplied prescribed activity
+definitions without inventing targets, protect those records from later editing,
+and keep prior academic years as auditable history while still allowing an
+occasional correction.
+
+**Decision:**
+
+- Prescribed definitions arrive as UTF-8 JSON
+  `{ "version": 1, "definitions": [{ "key", "name", "activityType", "targetHours"?, "description"? }] }`.
+  `key` is a stable user-supplied identifier; `targetHours` is decimal hours and
+  is converted to whole minutes. Unknown fields, duplicate case-insensitive keys
+  and invalid values reject the whole import.
+- Import only inserts missing keys. Existing keys are skipped and never updated,
+  so re-importing cannot rename, retype or retarget a prescribed record.
+  Imports run in one IndexedDB transaction; validation failures write nothing.
+- Prescribed definitions are locked (`locked = true`) in both UI and repository.
+  Custom definitions are unlocked and visibly labelled custom.
+- Academic years have `active` or `archived` status. Exactly one year is active;
+  creating a year, or reopening an archived year, archives the previously active
+  year with `archivedAt`. Archived years remain readable but the repository
+  rejects year edits, target edits, custom-definition edits/deletes and imports
+  with `archived-year`.
+- The explicit correction flow is: choose the archived year, record a
+  `correctionReason` (1-300 characters), then reopen it. Reopening makes it the
+  active year and archives the year that was active. `correctedAt` records when
+  the flow last ran.
+- Copying a plan reads the source plan and definitions, then creates new
+  year/plan/definition IDs and timestamps with `copiedFromPlanId` pointing at the
+  source. Source records are never written.
+
+**Consequences:** The officer can import an official list repeatedly without
+losing local history, and cannot silently rewrite prescribed definitions or a
+closed year. Corrections are explicit and carry a stored reason instead of
+mutating history invisibly. M3 must add equivalent guards before deleting a
+custom definition that has linked activities or attendance.
+
+**Status:** Accepted and implemented in M2 (`0.3.0`).
+
+---
+
 ## Assumptions to validate with the officer
 
 1. Academic-year labels and start/end dates are supplied, not inferred from a
@@ -378,13 +421,12 @@ Settings are not synced and remain in the device/browser profile.
 6. The three seeded expense categories are sufficient as a starting set and may
    be extended.
 7. The officer will provide prescribed activity definitions and targets in a
-   format agreed during M2.
+   format agreed during M2. **Resolved in M2: the JSON format in ADR-021.**
 8. Manual backup/restore can ship after the core records and reports if needed.
 
 ## Unresolved choices
 
 - Phone OS/browser and the first installation method (ADR-011).
-- Exact import format for prescribed definitions and targets (ADR-005).
 - Final PDF/Excel libraries and bundle budget (ADR-015).
 - Backup/restore replace-vs-merge UX and whether it is required for 1.0.0
   (ADR-014).

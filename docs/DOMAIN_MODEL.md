@@ -1,8 +1,9 @@
 # Domain Model - NSS Officer Desk
 
-Status: **M1 foundation implemented.** The `UnitProfile` settings record and the
-versioned Dexie schema exist. Domain entities and calculations below are still the
-design target for M2-M8.
+Status: **M2 academic years and action plans implemented.** The `UnitProfile`,
+`AcademicYear`, `ActionPlan` and `ActivityDefinition` records and the versioned
+Dexie schema exist. The remaining entities and calculations below are the design
+target for M3-M8.
 
 This document defines the entities, relationships, invariants and calculations
 that every feature must share. It deliberately avoids inventing NSS rules or
