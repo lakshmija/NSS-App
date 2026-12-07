@@ -11,6 +11,9 @@ dist-ssr/
 # Test and coverage output
 coverage/
 .vitest/
+playwright-report/
+test-results/
+blob-report/
 
 # Editor / OS noise
 .vscode/*

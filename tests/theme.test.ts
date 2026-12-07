@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   applyTheme,
   isThemeMode,
@@ -7,7 +7,7 @@ import {
   saveThemeMode,
   THEME_STORAGE_KEY,
   type ThemeStorage,
-} from '../src/lib/theme';
+} from '../src/shared/theme';
 
 function createStorage(initial?: string): ThemeStorage & {
   values: Map<string, string>;
@@ -78,15 +78,15 @@ describe('theme helpers', () => {
 
   it('does not throw when storage is blocked', () => {
     const blocked: ThemeStorage = {
-      getItem: vi.fn(() => {
+      getItem: () => {
         throw new Error('blocked');
-      }),
-      setItem: vi.fn(() => {
+      },
+      setItem: () => {
         throw new Error('blocked');
-      }),
-      removeItem: vi.fn(() => {
+      },
+      removeItem: () => {
         throw new Error('blocked');
-      }),
+      },
     };
 
     expect(loadThemeMode(blocked)).toBe('system');

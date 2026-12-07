@@ -172,15 +172,22 @@ await check('no remote origins in HTML, CSS or JS', async () => {
     }
     const text = await readFile(file, 'utf8');
     for (const match of text.matchAll(/https?:\/\/[^\s"'<>`)\\]+/g)) {
-      let hostname = '';
+      let hostname;
       try {
         hostname = new URL(match[0]).hostname;
       } catch {
         continue;
       }
-      // SVG/XML namespaces and Workbox's documentation link in an error
-      // message are identifiers, not runtime network requests.
-      if (hostname === 'www.w3.org' || hostname === 'bit.ly') continue;
+      // SVG/XML namespaces, Zod's JSON Schema identifiers and Workbox's
+      // documentation link are identifiers, not runtime network requests.
+      if (
+        hostname === 'www.w3.org' ||
+        hostname === 'bit.ly' ||
+        hostname === 'json-schema.org' ||
+        hostname === 'tinyurl.com'
+      ) {
+        continue;
+      }
       remote.push(`${relative(dist, file)}: ${match[0]}`);
     }
   }
