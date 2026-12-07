@@ -5,6 +5,16 @@ import {
   unitProfileHeading,
   type UnitProfile,
 } from '../src/domain/settings';
+import {
+  type AcademicYear,
+  type ActionPlan,
+  type ActivityDefinition,
+} from '../src/domain/action-plan';
+import { buildPlanProgress } from '../src/domain/plan-progress';
+import {
+  renderActionPlan,
+  type ActionPlanView,
+} from '../src/features/action-plan/action-plan-page';
 import { renderDashboard } from '../src/features/dashboard/dashboard-page';
 import { renderMore } from '../src/features/more/more-page';
 import { getModulePlaceholder } from '../src/features/placeholders/module-placeholders';
@@ -29,6 +39,98 @@ const storage = {
   usageBytes: 2048,
   quotaBytes: 1024 * 1024,
 };
+
+const year: AcademicYear = {
+  id: 'year-1',
+  label: '2026-27',
+  startDate: '2026-06-01',
+  endDate: '2027-05-31',
+  status: 'active',
+  createdAt: '2026-12-07T10:00:00.000Z',
+  updatedAt: '2026-12-07T10:00:00.000Z',
+};
+
+const plan: ActionPlan = {
+  id: 'plan-1',
+  academicYearId: year.id,
+  copiedFromPlanId: null,
+  typeTargets: {
+    orientation: 120,
+    community_service: 180,
+    campus_activities: 60,
+  },
+  notes: '',
+  createdAt: '2026-12-07T10:00:00.000Z',
+  updatedAt: '2026-12-07T10:00:00.000Z',
+};
+
+const prescribed: ActivityDefinition = {
+  id: 'def-prescribed',
+  actionPlanId: plan.id,
+  source: 'prescribed',
+  prescribedKey: 'orientation-induction',
+  activityType: 'orientation',
+  name: 'Induction Programme',
+  description: 'Supplied by the programme office',
+  targetMinutes: 120,
+  sortOrder: 1,
+  locked: true,
+  createdAt: '2026-12-07T10:00:00.000Z',
+  updatedAt: '2026-12-07T10:00:00.000Z',
+};
+
+const custom: ActivityDefinition = {
+  id: 'def-custom',
+  actionPlanId: plan.id,
+  source: 'custom',
+  prescribedKey: null,
+  activityType: 'community_service',
+  name: 'Campus Clean-up',
+  description: 'Local custom activity',
+  targetMinutes: 60,
+  sortOrder: 2,
+  locked: false,
+  createdAt: '2026-12-07T10:00:00.000Z',
+  updatedAt: '2026-12-07T10:00:00.000Z',
+};
+
+function planView(): ActionPlanView {
+  const selectedDefinitions = [prescribed, custom];
+  return {
+    years: [year],
+    plans: [plan],
+    definitions: selectedDefinitions,
+    selectedYear: year,
+    selectedPlan: plan,
+    selectedDefinitions,
+    progress: buildPlanProgress(plan, selectedDefinitions, [
+      {
+        activityType: 'orientation',
+        definitionId: prescribed.id,
+        minutes: 30,
+      },
+      {
+        activityType: 'community_service',
+        definitionId: custom.id,
+        minutes: 90,
+      },
+    ]),
+    loading: false,
+    loadError: null,
+    fieldErrors: {},
+    status: { tone: 'success', message: 'Plan targets saved.' },
+    saving: false,
+    creatingYear: false,
+    editingYearId: null,
+    reopeningYearId: null,
+    confirmingArchiveId: null,
+    editingDefinitionId: null,
+    confirmingDeleteDefinitionId: null,
+    addingCustom: false,
+    importText: '',
+    importOpen: false,
+  };
+}
 
 describe('domain settings', () => {
   it('creates an empty default profile and detects configuration', () => {
@@ -55,7 +157,9 @@ describe('dashboard page', () => {
       storage,
       online: true,
       offlineReady: true,
-      version: '0.2.0',
+      version: '0.3.0',
+      plan: null,
+      hasYears: false,
     });
 
     expect(html).toContain('Your NSS records, on your device');
@@ -65,7 +169,68 @@ describe('dashboard page', () => {
     expect(html).toContain('Planned modules');
     expect(html).toContain('data-route="action-plan"');
     expect(html).toContain('data-route="students"');
-    expect(html).toContain('v0.2.0');
+    expect(html).toContain('v0.3.0');
+    expect(html).toContain('Create your first academic year');
+  });
+
+  it('renders plan progress and individual targets from the shared calculator', () => {
+    const definitions = [prescribed, custom];
+    const html = renderDashboard({
+      profile,
+      profileError: null,
+      storage,
+      online: true,
+      offlineReady: true,
+      version: '0.3.0',
+      plan: {
+        year,
+        plan,
+        definitions,
+        progress: buildPlanProgress(plan, definitions, [
+          {
+            activityType: 'orientation',
+            definitionId: prescribed.id,
+            minutes: 30,
+          },
+          {
+            activityType: 'community_service',
+            definitionId: custom.id,
+            minutes: 90,
+          },
+        ]),
+      },
+      hasYears: true,
+    });
+
+    expect(html).toContain('Annual plan progress');
+    expect(html).toContain('2026-27');
+    expect(html).toContain('Orientation');
+    expect(html).toContain('0.5 h / 2 h');
+    expect(html).toContain('Community Service');
+    expect(html).toContain('1.5 h / 3 h');
+    expect(html).toContain('Individual targets');
+    expect(html).toContain('Prescribed');
+    expect(html).toContain('Custom');
+    expect(html).toContain(
+      'Activity hours and per-student hours are never combined.',
+    );
+  });
+
+  it('explains when every academic year is archived', () => {
+    const html = renderDashboard({
+      profile,
+      profileError: null,
+      storage,
+      online: true,
+      offlineReady: true,
+      version: '0.3.0',
+      plan: null,
+      hasYears: true,
+    });
+
+    expect(html).toContain('No active academic year');
+    expect(html).toContain('Every stored year is archived and read-only.');
+    expect(html).not.toContain('Create your first academic year');
   });
 
   it('asks for setup and never shows fake records', () => {
@@ -75,7 +240,9 @@ describe('dashboard page', () => {
       storage: UNKNOWN_STORAGE,
       online: false,
       offlineReady: false,
-      version: '0.2.0',
+      version: '0.3.0',
+      plan: null,
+      hasYears: false,
     });
 
     expect(html).toContain('Set up your unit profile');
@@ -95,12 +262,76 @@ describe('dashboard page', () => {
       storage,
       online: true,
       offlineReady: true,
-      version: '0.2.0',
+      version: '0.3.0',
+      plan: null,
+      hasYears: false,
     });
 
     expect(html).not.toContain('<script>alert(1)</script>');
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(html).not.toContain('"><img');
+  });
+});
+
+describe('action plan page', () => {
+  it('renders years, targets, prescribed/custom labels and import controls', () => {
+    const view = planView();
+    view.addingCustom = true;
+    const html = renderActionPlan(view);
+
+    expect(html).toContain('data-testid="action-plan-page"');
+    expect(html).toContain('data-testid="plan-year-select"');
+    expect(html).toContain('2026-27');
+    expect(html).toContain('data-testid="type-targets-form"');
+    expect(html).toContain('name="orientation"');
+    expect(html).toContain('name="community_service"');
+    expect(html).toContain('name="campus_activities"');
+    expect(html).toContain('Induction Programme');
+    expect(html).toContain('Prescribed');
+    expect(html).toContain('Read-only');
+    // Only the custom definition exposes edit/delete controls.
+    expect(html.match(/data-plan-action="start-edit-definition"/g)).toHaveLength(
+      1,
+    );
+    expect(
+      html.match(/data-plan-action="start-delete-definition"/g),
+    ).toHaveLength(1);
+    expect(html).toContain('Campus Clean-up');
+    expect(html).toContain('Custom');
+    expect(html).toContain('data-testid="add-custom-form"');
+    expect(html).toContain('data-testid="import-prescribed-form"');
+    expect(html).toContain('Existing keys are skipped and never changed.');
+    expect(html).toContain('Plan targets saved.');
+    expect(html).not.toContain('demo student');
+  });
+
+  it('makes archived years visibly read-only until reopened for correction', () => {
+    const view = planView();
+    view.selectedYear = { ...year, status: 'archived' };
+    const html = renderActionPlan(view);
+
+    expect(html).toContain('This year is archived');
+    expect(html).toContain('Reopen for correction');
+    expect(html).toContain('Read-only targets');
+    expect(html).not.toContain('data-testid="type-targets-form"');
+    expect(html).not.toContain('data-testid="add-custom-form"');
+  });
+
+  it('shows validation errors next to plan forms', () => {
+    const view = planView();
+    view.fieldErrors = {
+      label: 'Enter an academic-year label.',
+      orientation: 'Enter hours.',
+    };
+    view.status = {
+      tone: 'error',
+      message: 'Check the highlighted year fields and try again.',
+    };
+    const html = renderActionPlan(view);
+
+    expect(html).toContain('error-text="Enter an academic-year label."');
+    expect(html).toContain('error-text="Enter hours."');
+    expect(html).toContain('Check the highlighted year fields and try again.');
   });
 });
 
@@ -116,7 +347,7 @@ describe('settings page', () => {
       installed: false,
       canInstall: true,
       isIos: false,
-      version: '0.2.0',
+      version: '0.3.0',
       online: true,
       offlineReady: true,
       swRegistered: true,
@@ -136,7 +367,7 @@ describe('settings page', () => {
     expect(html).toContain('Persistent storage granted');
     expect(html).toContain('2 KB used of 1 MB available');
     expect(html).toContain('data-action="install"');
-    expect(html).toContain('v0.2.0');
+    expect(html).toContain('v0.3.0');
   });
 
   it('shows validation and save failures visibly', () => {
@@ -150,7 +381,7 @@ describe('settings page', () => {
       installed: false,
       canInstall: false,
       isIos: true,
-      version: '0.2.0',
+      version: '0.3.0',
       online: false,
       offlineReady: false,
       swRegistered: false,
@@ -173,9 +404,8 @@ describe('settings page', () => {
 });
 
 describe('placeholder and more pages', () => {
-  it('renders an explicit placeholder for every planned module', () => {
+  it('renders an explicit placeholder for every remaining planned module', () => {
     for (const route of [
-      'action-plan',
       'activities',
       'students',
       'attendance',
@@ -185,13 +415,14 @@ describe('placeholder and more pages', () => {
       const module = getModulePlaceholder(route);
       expect(module).not.toBeNull();
       const html = renderPlaceholder(module!);
-      expect(html).toContain('Not implemented in M1');
+      expect(html).toContain(`Planned for ${module!.milestone}`);
       expect(html).toContain(module!.title);
       expect(html).toContain(`Planned · ${module!.milestone}`);
       expect(html).toContain('data-route="dashboard"');
       expect(html).not.toContain('demo student');
     }
 
+    expect(getModulePlaceholder('action-plan')).toBeNull();
     expect(getModulePlaceholder('settings')).toBeNull();
   });
 

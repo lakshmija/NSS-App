@@ -1,4 +1,8 @@
 import {
+  createActionPlanRepository,
+  type ActionPlanRepository,
+} from '../data/action-plan-repository';
+import {
   createSettingsRepository,
   type SettingsRepository,
 } from '../data/settings-repository';
@@ -9,6 +13,8 @@ import {
   type UnitProfile,
   type UnitProfileInput,
 } from '../domain/settings';
+import { ActionPlanController } from '../features/action-plan/action-plan-controller';
+import { renderActionPlan } from '../features/action-plan/action-plan-page';
 import { renderDashboard } from '../features/dashboard/dashboard-page';
 import { renderMore } from '../features/more/more-page';
 import { getModulePlaceholder } from '../features/placeholders/module-placeholders';
@@ -82,6 +88,8 @@ export class NssApp extends HTMLElement {
   private readonly storage: Storage | null;
   private readonly db: NssDatabase;
   private readonly settingsRepository: SettingsRepository;
+  private readonly actionPlanRepository: ActionPlanRepository;
+  private readonly actionPlan: ActionPlanController;
 
   private route: RouteId;
   private themeMode: ThemeMode;
@@ -111,6 +119,10 @@ export class NssApp extends HTMLElement {
 
     this.db = createDatabase();
     this.settingsRepository = createSettingsRepository(this.db);
+    this.actionPlanRepository = createActionPlanRepository(this.db);
+    this.actionPlan = new ActionPlanController(this.actionPlanRepository, {
+      onChange: () => this.renderRoute(),
+    });
 
     this.themeMode = loadThemeMode(this.storage);
     this.profile = createDefaultUnitProfile();
@@ -163,6 +175,7 @@ export class NssApp extends HTMLElement {
 
     this.handleScroll();
     void this.loadProfile();
+    void this.actionPlan.load();
     void this.refreshStorageStatus(true);
   }
 
@@ -266,7 +279,12 @@ export class NssApp extends HTMLElement {
           online: this.isOnline,
           offlineReady: this.offlineReady,
           version: __APP_VERSION__,
+          plan: this.actionPlan.dashboardPlan(),
+          hasYears: this.actionPlan.hasYears(),
         });
+        break;
+      case 'action-plan':
+        main.innerHTML = renderActionPlan(this.actionPlan.view());
         break;
       case 'settings':
         main.innerHTML = renderSettings({
@@ -459,6 +477,14 @@ export class NssApp extends HTMLElement {
       return;
     }
 
+    const planActionEl = target.closest<HTMLElement>('[data-plan-action]');
+    const planAction = planActionEl?.dataset.planAction;
+    if (planAction) {
+      event.preventDefault();
+      this.actionPlan.handleAction(planAction, planActionEl.dataset);
+      return;
+    }
+
     const routeEl = target.closest<HTMLElement>('[data-route]');
     const route = routeEl?.dataset.route;
     if (isRouteId(route)) {
@@ -471,6 +497,19 @@ export class NssApp extends HTMLElement {
     const target = event.target;
     if (!(target instanceof Element)) return;
 
+    const yearSelect = target.closest<HTMLSelectElement>('#plan-year-select');
+    if (yearSelect) {
+      this.actionPlan.selectYear(yearSelect.value);
+      return;
+    }
+
+    const fileInput = target.closest<HTMLInputElement>('#prescribed-file');
+    const file = fileInput?.files?.[0];
+    if (file) {
+      void this.readPrescribedFile(file);
+      return;
+    }
+
     const radio = target.closest<RadioLike>('md-radio[name="appearance"]');
     if (radio && isThemeMode(radio.value)) {
       this.setThemeMode(radio.value);
@@ -478,9 +517,17 @@ export class NssApp extends HTMLElement {
   };
 
   private readonly handleSubmit = (event: Event): void => {
-    const form = (event.target as Element | null)?.closest?.('#settings-form');
+    const form = (event.target as Element | null)?.closest?.('form');
     if (!(form instanceof HTMLFormElement)) return;
 
+    const planForm = form.dataset.planForm;
+    if (planForm) {
+      event.preventDefault();
+      void this.actionPlan.submit(planForm, form);
+      return;
+    }
+
+    if (form.id !== 'settings-form') return;
     event.preventDefault();
     if (this.settingsSaving) return;
 
@@ -515,6 +562,21 @@ export class NssApp extends HTMLElement {
       this.showSnackbar('Unit profile saved on this device.');
     });
   };
+
+  private async readPrescribedFile(file: File): Promise<void> {
+    if (file.size > 1_000_000) {
+      this.showSnackbar(
+        'That JSON file is larger than 1 MB. Choose a smaller prescribed-definition file.',
+      );
+      return;
+    }
+    try {
+      const text = await file.text();
+      this.actionPlan.setImportText(text);
+    } catch {
+      this.showSnackbar('That file could not be read. Nothing was imported.');
+    }
+  }
 
   private async requestStorage(): Promise<void> {
     if (this.storageRequesting) return;

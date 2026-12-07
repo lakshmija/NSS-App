@@ -14,9 +14,9 @@ export function renderPlaceholder(module: ModulePlaceholder): string {
 
       <div class="empty-state">
         <span class="empty-state__icon">${icon(module.icon)}</span>
-        <h2 class="empty-state__title">Not implemented in M1</h2>
+        <h2 class="empty-state__title">Planned for ${module.milestone}</h2>
         <p class="empty-state__body">
-          The foundation, navigation and local settings are ready. This module
+          The foundation, action plans and local settings are ready. This module
           arrives in milestone ${module.milestone}; no demo records are shown.
         </p>
       </div>
