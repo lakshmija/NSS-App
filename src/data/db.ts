@@ -6,10 +6,15 @@
  * domain table belongs here, never in localStorage.
  */
 import Dexie, { type Table } from 'dexie';
+import type {
+  AcademicYear,
+  ActionPlan,
+  ActivityDefinition,
+} from '../domain/action-plan';
 import type { UnitProfile } from '../domain/settings';
 
 export const DATABASE_NAME = 'nss-officer-desk';
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 
 export interface MetaRow {
   key: string;
@@ -20,6 +25,9 @@ export interface MetaRow {
 export class NssDatabase extends Dexie {
   declare settings: Table<UnitProfile, string>;
   declare meta: Table<MetaRow, string>;
+  declare academicYears: Table<AcademicYear, string>;
+  declare actionPlans: Table<ActionPlan, string>;
+  declare activityDefinitions: Table<ActivityDefinition, string>;
 
   constructor(name: string = DATABASE_NAME) {
     super(name);
@@ -38,7 +46,25 @@ export class NssDatabase extends Dexie {
       .upgrade(async (transaction) => {
         await transaction.table<MetaRow>('meta').put({
           key: 'schemaVersion',
-          value: String(CURRENT_SCHEMA_VERSION),
+          value: '2',
+          updatedAt: new Date().toISOString(),
+        });
+      });
+
+    // v3 - academic years, one action plan per year, and plan definitions.
+    this.version(3)
+      .stores({
+        settings: 'id, updatedAt',
+        meta: 'key',
+        academicYears: 'id, status, startDate, endDate, label',
+        actionPlans: 'id, &academicYearId, copiedFromPlanId',
+        activityDefinitions:
+          'id, actionPlanId, activityType, source, prescribedKey, [actionPlanId+prescribedKey], sortOrder',
+      })
+      .upgrade(async (transaction) => {
+        await transaction.table<MetaRow>('meta').put({
+          key: 'schemaVersion',
+          value: '3',
           updatedAt: new Date().toISOString(),
         });
       });
