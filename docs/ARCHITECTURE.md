@@ -1,9 +1,10 @@
 # Architecture - NSS Officer Desk
 
-Status: **M2 implemented (`0.3.0`).** The app foundation, Dexie/IndexedDB data
+Status: **M5 implemented (`0.6.0`).** The app foundation, Dexie/IndexedDB data
 layer, editable unit profile, academic years, annual action plans, prescribed and
-custom plan definitions, and offline PWA shell exist. Activities, students,
-attendance, finance and reports are still placeholders.
+custom plan definitions, recorded activities and sessions, students, enrolments,
+attendance, meetings and student-hour/attendance reports exist. Finance and
+PDF/Excel exports are still placeholders.
 
 ## 1. Goals and constraints
 
@@ -77,7 +78,7 @@ big-bang framework rewrite.
 ```text
 src/
   app/        # <nss-app> shell, navigation, route table
-  features/   # dashboard, action-plan, settings, more, module placeholders
+  features/   # dashboard, action-plan, activities, students, attendance, reports, settings, more
   domain/     # pure domain types and rules
   data/       # Dexie schema, migrations, repositories, Zod schemas
   shared/     # icons, theme, formatting and HTML escaping
@@ -256,6 +257,8 @@ deploy, host, publish or configure any external service without approval.
 ## 8. Reporting and export architecture
 
 - Reports are built from domain projections, not from UI state or ad-hoc queries.
+  M5 implements this with `src/domain/student-hours.ts` and the Reports
+  controller; the page renders only the returned projections.
 - PDF and Excel exports consume the same projections as the on-screen report.
 - Report headers include configurable school name, NSS unit number, Programme
   Officer name and academic year. PDFs include signature and school-seal spaces.

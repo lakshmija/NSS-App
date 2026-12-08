@@ -6,11 +6,12 @@
 Officer to manage academic-year action plans, activities, students, attendance,
 hours, funds, expenses and reports on a phone.
 
-The repository has completed **M4 - Students, Excel import and attendance**
-(`0.5.0`). Stable student identities, year-specific enrolments, validated
-`.xlsx`/`.csv` import, subactivity-session attendance and a separate regular-meeting
-register are implemented on top of the academic years and action plans. Finance
-and reports remain placeholders. The blueprint lives in:
+The repository has completed **M5 - Student-hour calculations and registers**
+(`0.6.0`). Stable student identities, year-specific enrolments, validated
+`.xlsx`/`.csv` import, subactivity-session attendance, a separate regular-meeting
+register and student-wise activity, session and meeting attendance reports are
+implemented on top of the academic years and action plans. Finance and PDF/Excel
+exports remain placeholders. The blueprint lives in:
 
 - `docs/PRODUCT_REQUIREMENTS.md` - confirmed requirements and acceptance criteria.
 - `docs/DOMAIN_MODEL.md` - entities, relationships and calculation rules.
@@ -47,6 +48,10 @@ completion data.
 - `src/data/attendance-repository.ts` rejects main-activity attendance, keeps
   per-session and per-meeting uniqueness, and separates meeting attendance from
   activity attendance.
+- `src/domain/student-hours.ts` derives per-student activity and meeting minutes
+  and builds the three report projections; `src/domain/plan-progress.ts` adds
+  eligible linked meetings beside session contributions and keeps session/meeting
+  subtotals separate. Reports and the dashboard call these shared functions.
 - `src/data/action-plan-repository.ts` enforces prescribed immutability, the
   single-active-year rule, the explicit reopen-with-reason correction flow and
   copy-forward isolation. Do not bypass it from UI code.

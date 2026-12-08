@@ -1,7 +1,8 @@
 # Product Requirements - NSS Officer Desk
 
-Status: **Blueprint approved for planning; M4 students, import and attendance
-implemented.** Finance, reports and student-hour reporting are still placeholders.
+Status: **Blueprint approved for planning; M5 student-hour calculations and
+attendance reports implemented.** Finance and PDF/Excel exports are still
+placeholders.
 Last updated: 2026-12-08.
 
 This document is the product source of truth. Implementation details live in
@@ -339,6 +340,10 @@ Do not make every descriptive field mandatory.
 - Student enrollment register: enrollment number, application number and agreed
   student fields.
 - Dedicated fundraiser/Mohabath Bazaar report.
+
+On-screen reports implemented in M5: the student-wise activity report, the
+activity/session attendance register and the regular-meeting attendance register.
+Finance statements and export formats remain for M6-M7.
 
 ### Filters
 

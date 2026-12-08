@@ -466,6 +466,38 @@ meeting or session removes only its own attendance.
 
 ---
 
+## ADR-024 - M5 derives student hours and reports from pure projections without a schema change
+
+**Context:** M5 must report per-student activity hours, session attendance and
+meeting attendance with filters, while keeping activity-plan totals, activity
+hours, meeting hours and per-student hours strictly separate. All the source rows
+already exist in schema v5.
+
+**Decision:**
+
+- Add `src/domain/student-hours.ts` containing the per-student derivations and
+  the three report projections (`buildStudentHoursReport`,
+  `buildSessionAttendanceReport`, `buildMeetingAttendanceReport`) plus
+  `describeReportFilters` for the applied-filter statement.
+- Student activity credit comes only from Present attendance at subactivity
+  sessions. Main-activity attendance is ignored even if a stray row exists.
+  Meeting minutes require `durationMinutes` and `awardsStudentHours === true`.
+- Extend `src/domain/plan-progress.ts` with `buildMeetingContributions` and
+  `buildPlanContributions`; `PlanProgress` exposes session and meeting subtotals
+  separately. Attendance rows never affect plan totals.
+- Keep `CURRENT_SCHEMA_VERSION = 5`. Reports are read-only projections over
+  existing tables; no migration or new index is needed.
+- Replace the reports placeholder with a real controller and page; filters are
+  held in the controller and the applied set is rendered above every report.
+
+**Consequences:** No data migration is required for M5. CSV/PDF export, the
+fundraiser report and finance statements remain for M6-M7, and the existing
+`module-placeholders` entry for finance is unchanged.
+
+**Status:** Accepted and implemented in M5 (`0.6.0`).
+
+---
+
 ## Assumptions to validate with the officer
 
 1. Academic-year labels and start/end dates are supplied, not inferred from a

@@ -1,10 +1,12 @@
 # Domain Model - NSS Officer Desk
 
-Status: **M4 student identities, enrolments, attendance and meetings implemented.**
+Status: **M5 student-hour calculations and attendance reports implemented.**
 The `UnitProfile`, `AcademicYear`, `ActionPlan`, `ActivityDefinition`, `Activity`,
 `Session`, `Student`, `StudentEnrollment`, `ActivityAttendance`, `Meeting` and
-`MeetingAttendance` records and the versioned Dexie schema exist. Student-hour
-calculations, finance and reports below remain the design target for M5-M8.
+`MeetingAttendance` records and the versioned Dexie schema exist. Per-student
+activity and meeting hours plus the student/session/meeting report projections are
+implemented in `src/domain/student-hours.ts`; finance and PDF/Excel exports remain
+the design target for M6-M8.
 
 This document defines the entities, relationships, invariants and calculations
 that every feature must share. It deliberately avoids inventing NSS rules or
@@ -428,6 +430,10 @@ activityTypeMinutes(year, type) =
 The second term is explicitly labelled "meeting contribution" in reports. It is
 not part of the activity-session total. No student hours enter this calculation.
 
+Implemented by `buildMeetingContributions` / `buildPlanContributions` in
+`src/domain/plan-progress.ts`; `PlanProgress` keeps `typeSessionCompleted` and
+`typeMeetingCompleted` separate from the combined `typeCompleted`.
+
 ### 10.3 Plan progress
 
 ```text
@@ -480,6 +486,10 @@ studentMeetingMinutes(student, year) =
 
 Show separately from activity student hours. Never display one combined volunteer
 total.
+
+Both formulas are implemented by `src/domain/student-hours.ts`
+(`buildStudentHoursReport`) and consumed by the Reports screen only; action-plan
+progress never reads attendance rows.
 
 ### 10.6 Worked example
 
