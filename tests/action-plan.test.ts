@@ -553,14 +553,16 @@ describe('schema v2 -> v3 migration', () => {
     openDatabases.push(db);
     const settings = createSettingsRepository(db);
 
-    expect(db.verno).toBe(3);
+    expect(db.verno).toBe(4);
     await expect(settings.load()).resolves.toEqual(profile);
     await expect(db.meta.get('schemaVersion')).resolves.toMatchObject({
-      value: '3',
+      value: '4',
     });
     await expect(db.academicYears.count()).resolves.toBe(0);
     await expect(db.actionPlans.count()).resolves.toBe(0);
     await expect(db.activityDefinitions.count()).resolves.toBe(0);
+    await expect(db.activities.count()).resolves.toBe(0);
+    await expect(db.activitySessions.count()).resolves.toBe(0);
   });
 
   it('migrates the v1 fixture to the current schema', async () => {
@@ -579,10 +581,10 @@ describe('schema v2 -> v3 migration', () => {
     const db = createDatabase(name);
     openDatabases.push(db);
 
-    expect(db.verno).toBe(3);
+    expect(db.verno).toBe(4);
     await expect(db.settings.get(UNIT_PROFILE_ID)).resolves.toEqual(profile);
     await expect(db.meta.get('schemaVersion')).resolves.toMatchObject({
-      value: '3',
+      value: '4',
     });
   });
 });

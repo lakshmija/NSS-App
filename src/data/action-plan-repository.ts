@@ -38,7 +38,8 @@ export type ActionPlanErrorCode =
   | 'duplicate-label'
   | 'invalid-input'
   | 'invalid-import'
-  | 'invalid-stored-data';
+  | 'invalid-stored-data'
+  | 'definition-in-use';
 
 export class ActionPlanRepositoryError extends Error {
   constructor(
@@ -548,6 +549,7 @@ export function createActionPlanRepository(
         db.actionPlans,
         db.academicYears,
         db.activityDefinitions,
+        db.activities,
         async () => {
           const existing = await readDefinition(id);
           if (existing.source !== 'custom' || existing.locked) {
@@ -557,8 +559,18 @@ export function createActionPlanRepository(
             );
           }
           await assertPlanEditable(existing.actionPlanId);
-          // M3 must extend this guard to linked activities/attendance before a
-          // custom definition is removed.
+          // M3: a custom plan line that already has recorded activities cannot be
+          // deleted; its history stays attached to the activity register.
+          const usedByActivities = await db.activities
+            .where('definitionId')
+            .equals(id)
+            .count();
+          if (usedByActivities > 0) {
+            throw new ActionPlanRepositoryError(
+              'definition-in-use',
+              'Custom activities with recorded sessions cannot be deleted. Archive or correct the linked activity instead.',
+            );
+          }
           await db.activityDefinitions.delete(id);
         },
       );

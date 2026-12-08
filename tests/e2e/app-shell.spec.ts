@@ -164,7 +164,30 @@ test('shell loads, action plans persist and the app reopens offline', async ({
   await expect(page.getByTestId('year-card')).toContainText('2027-28');
 
   await nav.getByRole('button', { name: 'Activities' }).click();
-  await expect(page.getByTestId('placeholder-activities')).toBeVisible();
+  await expect(page.getByTestId('activities-page')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Activities' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Activity register' }),
+  ).toBeVisible();
+
+  await page.getByTestId('start-add-activity').click();
+  await expect(
+    page.getByRole('heading', { name: 'Record activity' }),
+  ).toBeVisible();
+  await page
+    .locator('md-outlined-text-field[name="name"] input')
+    .fill('Health Camp');
+  await page.locator('select[name="activityType"]').selectOption(
+    'community_service',
+  );
+  await page.getByTestId('save-activity').click();
+  await expect(page.locator('[data-plan-status]')).toContainText(
+    'Activity recorded.',
+  );
+  await expect(page.getByTestId('activity-card')).toBeVisible();
+  await expect(page.getByTestId('activity-card')).toContainText('Health Camp');
 
   await nav.getByRole('button', { name: 'Students' }).click();
   await expect(page.getByTestId('placeholder-students')).toBeVisible();

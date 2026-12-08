@@ -154,11 +154,11 @@ describe('Dexie schema migration', () => {
     openDatabases.push(db);
     const repository = createSettingsRepository(db);
 
-    expect(db.verno).toBe(3);
+    expect(db.verno).toBe(4);
     await expect(repository.load()).resolves.toEqual(fixture);
     await expect(db.meta.get('schemaVersion')).resolves.toMatchObject({
       key: 'schemaVersion',
-      value: '3',
+      value: '4',
     });
     await expect(db.academicYears.count()).resolves.toBe(0);
   });

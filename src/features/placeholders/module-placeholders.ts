@@ -1,7 +1,6 @@
 import type { IconName } from '../../shared/icons';
 
 export type ModuleRoute =
-  | 'activities'
   | 'students'
   | 'attendance'
   | 'finance'
@@ -17,20 +16,6 @@ export interface ModulePlaceholder {
 }
 
 export const MODULE_PLACEHOLDERS: Record<ModuleRoute, ModulePlaceholder> = {
-  activities: {
-    route: 'activities',
-    title: 'Activities',
-    icon: 'eventAvailable',
-    milestone: 'M3',
-    summary:
-      'Main events, two-level subactivities and dated sessions with activity hours.',
-    bullets: [
-      'Enforce exactly two hierarchy levels.',
-      'Record multiple dated sessions per activity.',
-      'Count parent and child sessions separately by design.',
-      'Reconcile the activity register with the dashboard.',
-    ],
-  },
   students: {
     route: 'students',
     title: 'Students',

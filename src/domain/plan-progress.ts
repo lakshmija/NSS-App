@@ -2,9 +2,9 @@
  * Plan progress calculators. Activity hours, per-student hours and meeting
  * student hours are separate measures and are never combined here.
  *
- * M2 passes an empty contribution list because sessions arrive in M3. The
- * functions are already shaped for M3's persisted session/meeting records so
- * the dashboard and later reports share one calculation.
+ * Completed hours come from persisted activity sessions through
+ * `buildActivityContributions`; meeting contributions are labelled separately
+ * and arrive with the meeting register in M5.
  */
 import {
   ACTIVITY_TYPES,
@@ -14,6 +14,7 @@ import {
   type ActivityType,
   type TypeTargets,
 } from './action-plan';
+import type { Activity, ActivitySession } from './activity';
 
 export interface ActivityContribution {
   activityType: ActivityType;
@@ -84,6 +85,32 @@ export function definitionMinutes(
       wholeMinutes(contribution.minutes);
   }
   return totals;
+}
+
+/**
+ * Build the plan contributions from recorded activity sessions.
+ *
+ * Every session of an active activity contributes its minutes once. Parent and
+ * child sessions are both included on purpose; the parent/child double counting
+ * is a product rule (ADR-006), never a bug. Meeting contributions use the
+ * separate `source: 'meeting'` flag and are added by the meeting register in M5.
+ */
+export function buildActivityContributions(
+  activities: readonly Activity[],
+  sessions: readonly ActivitySession[],
+): ActivityContribution[] {
+  const contributions: ActivityContribution[] = [];
+  for (const session of sessions) {
+    const activity = activities.find((item) => item.id === session.activityId);
+    if (!activity || activity.status !== 'active') continue;
+    contributions.push({
+      activityType: activity.activityType,
+      definitionId: activity.definitionId,
+      minutes: session.minutes,
+      source: 'session',
+    });
+  }
+  return contributions;
 }
 
 /**

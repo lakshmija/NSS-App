@@ -173,8 +173,8 @@ function renderPlanSection(view: DashboardView): string {
       }
       <p class="form-help">
         Completed hours come from recorded sessions through the shared domain
-        calculation. Session recording arrives in M3, so completed hours remain
-        0 until then. Activity hours and per-student hours are never combined.
+        calculation. Session and meeting contributions are labelled separately.
+        Activity hours and per-student hours are never combined.
       </p>
       <md-text-button data-route="action-plan">Open action plan</md-text-button>
     </section>
@@ -193,9 +193,10 @@ export function renderDashboard(view: DashboardView): string {
         <span class="hero__eyebrow">${icon('bolt', 'icon--sm')} Local-first action plans · v${escapeHtml(view.version)}</span>
         <h1 class="hero__title" id="dashboard-title">Your NSS records, on your device</h1>
         <p class="hero__body">
-          Academic years and annual action plans are now stored locally with
-          integer-minute targets and protected prescribed definitions. Activities,
-          students and finance arrive in later milestones.
+          Academic years, annual action plans, recorded activities and their
+          sessions are stored locally with integer-minute targets and protected
+          prescribed definitions. Students and finance arrive in later
+          milestones.
         </p>
         <div class="hero__actions">
           <md-filled-button data-route="settings" data-testid="setup-profile">
