@@ -34,6 +34,8 @@ import { renderDashboard } from '../features/dashboard/dashboard-page';
 import { renderMore } from '../features/more/more-page';
 import { getModulePlaceholder } from '../features/placeholders/module-placeholders';
 import { renderPlaceholder } from '../features/placeholders/placeholder-page';
+import { ReportsController } from '../features/reports/reports-controller';
+import { renderReports } from '../features/reports/reports-page';
 import { StudentsController } from '../features/students/students-controller';
 import { renderStudents } from '../features/students/students-page';
 import { saveSettingsProfile } from '../features/settings/settings-actions';
@@ -112,6 +114,7 @@ export class NssApp extends HTMLElement {
   private readonly actionPlan: ActionPlanController;
   private readonly students: StudentsController;
   private readonly attendance: AttendanceController;
+  private readonly reports: ReportsController;
 
   private route: RouteId;
   private themeMode: ThemeMode;
@@ -145,7 +148,7 @@ export class NssApp extends HTMLElement {
     this.activityRepository = createActivityRepository(this.db);
     this.studentRepository = createStudentRepository(this.db);
     this.attendanceRepository = createAttendanceRepository(this.db);
-    this.actionPlan = new ActionPlanController(this.actionPlanRepository, this.activityRepository, {
+    this.actionPlan = new ActionPlanController(this.actionPlanRepository, this.activityRepository, this.attendanceRepository, {
       onChange: () => this.renderRoute(),
     });
     this.students = new StudentsController(
@@ -154,6 +157,13 @@ export class NssApp extends HTMLElement {
       { onChange: () => this.renderRoute() },
     );
     this.attendance = new AttendanceController(
+      this.actionPlanRepository,
+      this.activityRepository,
+      this.studentRepository,
+      this.attendanceRepository,
+      { onChange: () => this.renderRoute() },
+    );
+    this.reports = new ReportsController(
       this.actionPlanRepository,
       this.activityRepository,
       this.studentRepository,
@@ -215,6 +225,7 @@ export class NssApp extends HTMLElement {
     void this.actionPlan.load();
     void this.students.load();
     void this.attendance.load();
+    void this.reports.load();
     void this.refreshStorageStatus(true);
   }
 
@@ -334,6 +345,9 @@ export class NssApp extends HTMLElement {
       case 'attendance':
         main.innerHTML = renderAttendance(this.attendance.view());
         break;
+      case 'reports':
+        main.innerHTML = renderReports(this.reports.view());
+        break;
       case 'settings':
         main.innerHTML = renderSettings({
           profile: this.profile,
@@ -445,6 +459,7 @@ export class NssApp extends HTMLElement {
     this.renderRoute();
     if (next === 'students') void this.students.load();
     if (next === 'attendance') void this.attendance.load();
+    if (next === 'reports') void this.reports.load();
     window.scrollTo(0, 0);
     this.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true });
   };
@@ -557,6 +572,16 @@ export class NssApp extends HTMLElement {
       return;
     }
 
+    const reportsActionEl = target.closest<HTMLElement>(
+      '[data-reports-action]',
+    );
+    const reportsAction = reportsActionEl?.dataset.reportsAction;
+    if (reportsAction) {
+      event.preventDefault();
+      this.reports.handleAction(reportsAction);
+      return;
+    }
+
     const routeEl = target.closest<HTMLElement>('[data-route]');
     const route = routeEl?.dataset.route;
     if (isRouteId(route)) {
@@ -604,6 +629,32 @@ export class NssApp extends HTMLElement {
     );
     if (attendanceSession) {
       this.attendance.selectSession(attendanceSession.value);
+      return;
+    }
+
+    const reportsYear = target.closest<HTMLSelectElement>('#reports-year-select');
+    if (reportsYear) {
+      this.reports.selectYear(reportsYear.value);
+      return;
+    }
+
+    const reportsFilter = target.closest<HTMLElement>('[data-reports-filter]');
+    const reportsFilterKey = reportsFilter?.dataset.reportsFilter;
+    if (
+      reportsFilterKey &&
+      (reportsFilter instanceof HTMLSelectElement ||
+        reportsFilter instanceof HTMLInputElement)
+    ) {
+      this.reports.setFilter(
+        reportsFilterKey as
+          | 'fromDate'
+          | 'toDate'
+          | 'activityType'
+          | 'mainActivityId'
+          | 'studentId'
+          | 'stream',
+        reportsFilter.value,
+      );
       return;
     }
 

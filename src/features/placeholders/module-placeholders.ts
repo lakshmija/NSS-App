@@ -1,6 +1,6 @@
 import type { IconName } from '../../shared/icons';
 
-export type ModuleRoute = 'finance' | 'reports';
+export type ModuleRoute = 'finance';
 
 export interface ModulePlaceholder {
   route: ModuleRoute;
@@ -24,20 +24,6 @@ export const MODULE_PLACEHOLDERS: Record<ModuleRoute, ModulePlaceholder> = {
       'Inherit one funding category from the main event.',
       'Correct posted entries with reversal and replacement rows.',
       'Show incoming, outgoing and category totals — never a bank balance.',
-    ],
-  },
-  reports: {
-    route: 'reports',
-    title: 'Reports',
-    icon: 'description',
-    milestone: 'M7',
-    summary:
-      'Printable PDF and spreadsheet reports built from the same domain calculations.',
-    bullets: [
-      'Use the configured school, unit and officer header fields.',
-      'Print applied filters with every report.',
-      'Include signature and school-seal space in PDFs.',
-      'Export numeric values, not screenshots.',
     ],
   },
 };

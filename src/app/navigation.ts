@@ -46,8 +46,8 @@ export const SECONDARY_NAV: readonly SecondaryNavItem[] = [
     route: 'reports',
     label: 'Reports',
     icon: 'description',
-    milestone: 'M7',
-    support: 'Printable and spreadsheet report exports',
+    milestone: 'M5',
+    support: 'Student activity hours, session attendance and meeting reports',
   },
   {
     route: 'settings',

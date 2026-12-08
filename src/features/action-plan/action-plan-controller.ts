@@ -6,6 +6,7 @@ import {
   ActivityRepositoryError,
   type ActivityRepository,
 } from '../../data/activity-repository';
+import type { AttendanceRepository } from '../../data/attendance-repository';
 import {
   academicYearInputSchema,
   customDefinitionFieldsSchema,
@@ -21,8 +22,9 @@ import {
   type DefinitionSource,
 } from '../../domain/action-plan';
 import { type Activity, type ActivitySession } from '../../domain/activity';
+import type { Meeting } from '../../domain/attendance';
 import {
-  buildActivityContributions,
+  buildPlanContributions,
   buildPlanProgress,
   type PlanProgress,
 } from '../../domain/plan-progress';
@@ -79,6 +81,7 @@ export class ActionPlanController {
   private definitions: ActivityDefinition[] = [];
   private activities: Activity[] = [];
   private sessions: ActivitySession[] = [];
+  private meetings: Meeting[] = [];
   private selectedYearId: string | null = null;
   private selectedActivityId: string | null = null;
 
@@ -106,6 +109,7 @@ export class ActionPlanController {
   constructor(
     private readonly repository: ActionPlanRepository,
     private readonly activityRepository: ActivityRepository,
+    private readonly attendanceRepository: AttendanceRepository,
     private readonly callbacks: ControllerCallbacks,
   ) {}
 
@@ -139,10 +143,13 @@ export class ActionPlanController {
     const sessions = this.sessions.filter((session) =>
       activities.some((activity) => activity.id === session.activityId),
     );
+    const meetings = this.meetings.filter(
+      (meeting) => meeting.academicYearId === plan.academicYearId,
+    );
     const progress = buildPlanProgress(
       plan,
       definitions,
-      buildActivityContributions(activities, sessions),
+      buildPlanContributions(activities, sessions, meetings),
     );
     return {
       year,
@@ -159,7 +166,13 @@ export class ActionPlanController {
     const sessions = this.sessions.filter((session) =>
       activities.some((activity) => activity.id === session.activityId),
     );
-    return buildActivityContributions(activities, sessions);
+    const plan = this.plans.find((item) => item.id === planId);
+    const meetings = plan
+      ? this.meetings.filter(
+          (meeting) => meeting.academicYearId === plan.academicYearId,
+        )
+      : [];
+    return buildPlanContributions(activities, sessions, meetings);
   }
 
   hasYears(): boolean {
@@ -454,18 +467,21 @@ export class ActionPlanController {
   }
 
   private async refreshData(preferredYearId?: string): Promise<void> {
-    const [years, plans, definitions, activities, sessions] = await Promise.all([
-      this.repository.listAcademicYears(),
-      this.repository.listActionPlans(),
-      this.repository.listDefinitions(),
-      this.activityRepository.listActivities(),
-      this.activityRepository.listSessions(),
-    ]);
+    const [years, plans, definitions, activities, sessions, meetings] =
+      await Promise.all([
+        this.repository.listAcademicYears(),
+        this.repository.listActionPlans(),
+        this.repository.listDefinitions(),
+        this.activityRepository.listActivities(),
+        this.activityRepository.listSessions(),
+        this.attendanceRepository.listMeetings(),
+      ]);
     this.years = years;
     this.plans = plans;
     this.definitions = definitions;
     this.activities = activities;
     this.sessions = sessions;
+    this.meetings = meetings;
 
     const preferred =
       preferredYearId ??

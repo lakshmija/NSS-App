@@ -1996,3 +1996,25 @@ nss-app {
 .session-disclosure .stack-form {
   margin-top: 6px;
 }
+
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.roster-disclosure {
+  margin-top: 8px;
+}
+
+.roster-disclosure > summary {
+  cursor: pointer;
+  color: var(--md-sys-color-primary);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.5rem;
+}
+
+.roster-disclosure .table-scroll {
+  margin-top: 4px;
+}
