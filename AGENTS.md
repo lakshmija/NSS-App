@@ -6,10 +6,11 @@
 Officer to manage academic-year action plans, activities, students, attendance,
 hours, funds, expenses and reports on a phone.
 
-The repository has completed **M3 - Activities, subactivities and sessions**
-(`0.4.0`). Recorded activities and dated sessions are implemented on top of the
-academic years and action plans. Students, attendance, finance and reports remain
-placeholders. The blueprint lives in:
+The repository has completed **M4 - Students, Excel import and attendance**
+(`0.5.0`). Stable student identities, year-specific enrolments, validated
+`.xlsx`/`.csv` import, subactivity-session attendance and a separate regular-meeting
+register are implemented on top of the academic years and action plans. Finance
+and reports remain placeholders. The blueprint lives in:
 
 - `docs/PRODUCT_REQUIREMENTS.md` - confirmed requirements and acceptance criteria.
 - `docs/DOMAIN_MODEL.md` - entities, relationships and calculation rules.
@@ -32,11 +33,20 @@ completion data.
   `#/more` and `#/settings`.
 - Module boundaries exist: `src/app`, `src/domain`, `src/data`, `src/shared`,
   `src/features` and `src/pwa`.
-- **Dexie 4 + IndexedDB is the data layer** (`src/data/db.ts`). Schema v3 has
-  tested v1 -> v2 and v2 -> v3 migrations. Persisted domain records are the unit
-  profile, academic years, action plans and plan definitions. Never put student,
+- **Dexie 4 + IndexedDB is the data layer** (`src/data/db.ts`). Schema v5 has
+  tested v1 -> v2, v2 -> v3, v3 -> v4 and v4 -> v5 migrations. Persisted domain
+  records are the unit profile, academic years, action plans and plan definitions,
+  recorded activities and sessions, student identities and enrolments, subactivity
+  attendance, regular meetings and meeting attendance. Never put student,
   attendance, action-plan or financial records in `localStorage`; it is only for
   the theme preference.
+- `src/data/student-repository.ts` enforces trimmed, case-insensitive enrollment
+  uniqueness, one enrolment per student per year, archived-year read-only rules,
+  batch completion that preserves history, and an import commit that never
+  overwrites an existing student.
+- `src/data/attendance-repository.ts` rejects main-activity attendance, keeps
+  per-session and per-meeting uniqueness, and separates meeting attendance from
+  activity attendance.
 - `src/data/action-plan-repository.ts` enforces prescribed immutability, the
   single-active-year rule, the explicit reopen-with-reason correction flow and
   copy-forward isolation. Do not bypass it from UI code.

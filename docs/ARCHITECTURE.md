@@ -32,8 +32,8 @@ The repository already contains a working, verified PWA scaffold:
 | Routing | Dependency-free hash router (`#/...`) |
 | PWA | `vite-plugin-pwa` 2 + Workbox `generateSW` |
 | Tests | Vitest (node) + `fake-indexeddb`; Playwright with installed Chrome |
-| Persistence | Dexie 4 + IndexedDB, schema v4; unit profile, academic years, action plans, activity definitions, recorded activities and activity sessions |
-| Validation | Zod at settings form and IndexedDB-row boundaries |
+| Persistence | Dexie 4 + IndexedDB, schema v5; unit profile, academic years, action plans, activity definitions, recorded activities, activity sessions, students, enrolments, subactivity attendance, meetings and meeting attendance |
+| Validation | Zod at settings/student/meeting form and IndexedDB-row boundaries |
 
 ### Decision: keep the Lit scaffold
 
@@ -61,7 +61,13 @@ Consequences:
 
 A DOM test environment (jsdom or happy-dom) has not been added because component
 tests are not introduced yet. Add one deliberately before testing Lit components
-in isolation. Excel and PDF libraries remain deferred to M7.
+in isolation.
+
+### Dependencies added in M4
+
+- **read-excel-file** (MIT) parses `.xlsx` workbooks in the browser; the library
+  is bundled locally so imported spreadsheets never leave the device. `.csv` uses
+  a small in-repo RFC-4180 parser. PDF generation remains deferred to M7.
 
 ## 3. Implemented module structure
 
@@ -97,8 +103,9 @@ Rules:
 - M1 shipped schema v2: `settings` (unit profile, indexed by `updatedAt`) and
   `meta` (schema metadata). M2 added schema v3 with `academicYears`, `actionPlans`
   and `activityDefinitions`. M3 added schema v4 with `activities` and
-  `activitySessions`. The v1 -> v2, v2 -> v3 and v3 -> v4 upgrades are tested
-  with fixture data.
+  `activitySessions`. M4 added schema v5 with `students`, `studentEnrollments`,
+  `activityAttendance`, `meetings` and `meetingAttendance`. Every upgrade path is
+  tested with fixture data, most recently v4 -> v5.
 - Tables are typed; repositories expose intention-revealing operations rather
   than raw table access from components.
 - All multi-record writes (plan copy, prescribed import, attendance save, import
@@ -112,11 +119,11 @@ Rules:
 
 The final schema follows `docs/DOMAIN_MODEL.md`. M1 implements `settings` and
 `meta`; M2 implements `academicYears`, `actionPlans` and `activityDefinitions`;
-M3 implements `activities` and `activitySessions`. Planned tables:
+M3 implements `activities` and `activitySessions`; M4 implements `students`,
+`studentEnrollments`, `activityAttendance`, `meetings` and `meetingAttendance`.
+Planned tables:
 
-`activityAttendance`, `meetings`, `meetingAttendance`, `students`,
-`studentEnrollments`, `expenseCategories`, `financialTransactions`,
-`fundraiserDetails`.
+`expenseCategories`, `financialTransactions`, `fundraiserDetails`.
 
 Add indexes for the queries the UI actually needs, for example:
 

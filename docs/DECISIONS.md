@@ -432,6 +432,40 @@ happens (see ADR-006).
 
 ---
 
+## ADR-023 - M4 stores students, enrolments, attendance and meetings in schema v5
+
+**Context:** M4 needs stable student identities across years, two consecutive
+batches, per-session attendance, a separate regular-meeting register and an
+import flow that never overwrites existing students. Officer devices already hold
+schema v4 data.
+
+**Decision:**
+
+- Add Dexie schema v5 with `students`, `studentEnrollments`, `activityAttendance`,
+  `meetings` and `meetingAttendance`; the v4 -> v5 upgrade is additive and tested.
+- `students` is unique on `normalizedEnrollmentNumber` (trimmed, upper-cased).
+  Grade, stream, batch label and status live in `studentEnrollments`, unique per
+  `(studentId, academicYearId)`.
+- `activityAttendance` is unique per `(sessionId, studentId)` and only accepts a
+  session whose activity is a subactivity in an active year. `meetingAttendance`
+  is a separate table unique per `(meetingId, studentId)`.
+- Import preview is a pure domain function. The repository commit re-checks
+  uniqueness inside one transaction and skips existing or duplicate rows rather
+  than updating them. The CSV template contains headers only.
+- `.xlsx` files are read with the locally bundled `read-excel-file`; `.csv` uses
+  an in-repo parser. Neither sends data off the device.
+- Archived academic years reject student-enrolment and attendance writes; student
+  identity remains readable.
+
+**Consequences:** Existing v4 activity data is preserved and the new tables start
+empty. Two batches can be active at once without rewriting earlier enrolments.
+Main-activity attendance is impossible at the repository boundary, and deleting a
+meeting or session removes only its own attendance.
+
+**Status:** Accepted and implemented in M4 (`0.5.0`).
+
+---
+
 ## Assumptions to validate with the officer
 
 1. Academic-year labels and start/end dates are supplied, not inferred from a
