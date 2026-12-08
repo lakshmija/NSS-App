@@ -10,16 +10,28 @@ import {
   type ActionPlan,
   type ActivityDefinition,
 } from '../src/domain/action-plan';
+import type { Activity, ActivitySession } from '../src/domain/activity';
 import { buildPlanProgress } from '../src/domain/plan-progress';
+import { emptyStudentImportMapping } from '../src/domain/student-import';
+import type { Student, StudentEnrollment } from '../src/domain/student';
+import type { Meeting } from '../src/domain/attendance';
 import {
   renderActionPlan,
   type ActionPlanView,
 } from '../src/features/action-plan/action-plan-page';
+import {
+  renderAttendance,
+  type AttendanceView,
+} from '../src/features/attendance/attendance-page';
 import { renderDashboard } from '../src/features/dashboard/dashboard-page';
 import { renderMore } from '../src/features/more/more-page';
 import { getModulePlaceholder } from '../src/features/placeholders/module-placeholders';
 import { renderPlaceholder } from '../src/features/placeholders/placeholder-page';
 import { renderSettings } from '../src/features/settings/settings-page';
+import {
+  renderStudents,
+  type StudentsView,
+} from '../src/features/students/students-page';
 import { SECONDARY_NAV } from '../src/app/navigation';
 import { UNKNOWN_STORAGE } from '../src/pwa/storage';
 
@@ -168,7 +180,8 @@ describe('dashboard page', () => {
     expect(html).toContain('Ready');
     expect(html).toContain('Planned modules');
     expect(html).toContain('data-route="action-plan"');
-    expect(html).toContain('data-route="students"');
+    expect(html).toContain('data-route="finance"');
+    expect(html).toContain('data-route="reports"');
     expect(html).toContain('v0.4.0');
     expect(html).toContain('Create your first academic year');
   });
@@ -403,14 +416,187 @@ describe('settings page', () => {
   });
 });
 
+describe('students page', () => {
+  const student: Student = {
+    id: 'student-1',
+    enrollmentNumber: 'NSS-001',
+    normalizedEnrollmentNumber: 'NSS-001',
+    applicationNumber: '',
+    name: 'Anita Example',
+    phone: '',
+    dateOfBirth: null,
+    gender: '',
+    bloodType: '',
+    nssEnrollmentDate: null,
+    createdAt: '2026-12-07T10:00:00.000Z',
+    updatedAt: '2026-12-07T10:00:00.000Z',
+  };
+  const enrollment: StudentEnrollment = {
+    id: 'enrollment-1',
+    studentId: student.id,
+    academicYearId: year.id,
+    batchLabel: 'Plus One',
+    grade: '11',
+    stream: 'Science',
+    status: 'active',
+    startDate: '2026-06-01',
+    endDate: null,
+    createdAt: '2026-12-07T10:00:00.000Z',
+    updatedAt: '2026-12-07T10:00:00.000Z',
+  };
+  const baseView: StudentsView = {
+    years: [year],
+    selectedYear: year,
+    rows: [],
+    enrollments: [],
+    loading: false,
+    loadError: null,
+    saving: false,
+    fieldErrors: {},
+    status: null,
+    creatingStudent: false,
+    editingStudentId: null,
+    editingEnrollmentId: null,
+    enrollingStudentId: null,
+    completingBatchLabel: null,
+    importOpen: false,
+    importFileName: '',
+    importHeaders: [],
+    importMapping: emptyStudentImportMapping(),
+    importPreview: null,
+    importError: null,
+    importDefaults: { batchLabel: '', grade: '', stream: '' },
+  };
+
+  it('shows an honest empty register and the Excel/CSV import entry point', () => {
+    const html = renderStudents(baseView);
+    expect(html).toContain('No students recorded yet');
+    expect(html).toContain('Nothing is pre-filled with fake students');
+    expect(html).toContain('Download CSV template');
+    expect(html).toContain('data-testid="student-import-file"');
+    expect(html).toContain('two consecutive batches');
+  });
+
+  it('renders identity and year-specific enrolment separately', () => {
+    const html = renderStudents({
+      ...baseView,
+      rows: [{ student, enrollment }],
+      enrollments: [enrollment],
+    });
+    expect(html).toContain('Anita Example');
+    expect(html).toContain('NSS-001');
+    expect(html).toContain('Plus One');
+    expect(html).toContain('Grade 11');
+    expect(html).toContain('data-students-action="start-complete-batch"');
+  });
+
+  it('makes archived years read-only for enrolment writes', () => {
+    const archivedYear = { ...year, status: 'archived' as const };
+    const html = renderStudents({
+      ...baseView,
+      years: [archivedYear],
+      selectedYear: archivedYear,
+      rows: [{ student, enrollment }],
+      enrollments: [enrollment],
+    });
+    expect(html).toContain('enrolments are read-only');
+    expect(html).not.toContain('data-testid="start-add-student"');
+    expect(html).not.toContain('Download CSV template');
+  });
+});
+
+describe('attendance page', () => {
+  const activity: Activity = {
+    id: 'activity-1',
+    actionPlanId: plan.id,
+    parentActivityId: null,
+    definitionId: null,
+    source: 'custom',
+    prescribedKey: null,
+    activityType: 'community_service',
+    name: 'Community Outreach',
+    description: '',
+    status: 'active',
+    targetMinutes: null,
+    sortOrder: 1,
+    createdAt: '2026-12-07T10:00:00.000Z',
+    updatedAt: '2026-12-07T10:00:00.000Z',
+  };
+  const session: ActivitySession = {
+    id: 'session-1',
+    activityId: activity.id,
+    date: '2026-09-12',
+    minutes: 120,
+    createdAt: '2026-12-07T10:00:00.000Z',
+    updatedAt: '2026-12-07T10:00:00.000Z',
+  };
+  const meeting: Meeting = {
+    id: 'meeting-1',
+    academicYearId: year.id,
+    date: '2026-09-20',
+    title: 'Monthly NSS meeting',
+    description: '',
+    durationMinutes: 60,
+    linkedActivityId: activity.id,
+    linkedSessionId: null,
+    contributesToPlan: true,
+    awardsStudentHours: false,
+    createdAt: '2026-12-07T10:00:00.000Z',
+    updatedAt: '2026-12-07T10:00:00.000Z',
+  };
+  const baseView: AttendanceView = {
+    years: [year],
+    selectedYear: year,
+    plan,
+    activities: [activity],
+    subActivities: [],
+    sessions: [],
+    selectedSubActivity: null,
+    selectedSession: null,
+    roster: [],
+    activityAttendance: [],
+    meetings: [],
+    meetingAttendance: [],
+    tab: 'sessions',
+    loading: false,
+    loadError: null,
+    saving: false,
+    fieldErrors: {},
+    status: null,
+    creatingMeeting: false,
+    editingMeetingId: null,
+    confirmingDeleteMeetingId: null,
+  };
+
+  it('explains that attendance belongs only to subactivity sessions', () => {
+    const html = renderAttendance(baseView);
+    expect(html).toContain('No subactivities exist');
+    expect(html).toContain('never for a main activity');
+    expect(html).not.toContain('data-testid="attendance-roster"');
+  });
+
+  it('renders subactivity session attendance and the separate meeting register', () => {
+    const html = renderAttendance({
+      ...baseView,
+      subActivities: [activity],
+      sessions: [session],
+      selectedSubActivity: activity,
+      selectedSession: session,
+      tab: 'meetings',
+      meetings: [meeting],
+    });
+    expect(html).toContain('Session attendance');
+    expect(html).toContain('Regular meetings');
+    expect(html).toContain('Monthly NSS meeting');
+    expect(html).toContain('Plan hours');
+    expect(html).toContain('data-testid="meeting-attendance"');
+    expect(html).toContain('No students are enrolled');
+  });
+});
+
 describe('placeholder and more pages', () => {
   it('renders an explicit placeholder for every remaining planned module', () => {
-    for (const route of [
-      'students',
-      'attendance',
-      'finance',
-      'reports',
-    ] as const) {
+    for (const route of ['finance', 'reports'] as const) {
       const module = getModulePlaceholder(route);
       expect(module).not.toBeNull();
       const html = renderPlaceholder(module!);
@@ -423,6 +609,8 @@ describe('placeholder and more pages', () => {
 
     expect(getModulePlaceholder('action-plan')).toBeNull();
     expect(getModulePlaceholder('activities')).toBeNull();
+    expect(getModulePlaceholder('students')).toBeNull();
+    expect(getModulePlaceholder('attendance')).toBeNull();
     expect(getModulePlaceholder('settings')).toBeNull();
   });
 

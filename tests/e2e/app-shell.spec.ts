@@ -189,13 +189,123 @@ test('shell loads, action plans persist and the app reopens offline', async ({
   await expect(page.getByTestId('activity-card')).toBeVisible();
   await expect(page.getByTestId('activity-card')).toContainText('Health Camp');
 
+  // A session must belong to an activity. Subactivity sessions are the only
+  // place attendance can be marked.
+  await page.getByTestId('start-add-activity').click();
+  await page
+    .locator('md-outlined-text-field[name="name"] input')
+    .fill('Health Camp Team');
+  await page.locator('select[name="activityType"]').selectOption(
+    'community_service',
+  );
+  await page
+    .locator('select[name="parentActivityId"]')
+    .selectOption({ label: 'Health Camp' });
+  await page.getByTestId('save-activity').click();
+  await expect(page.locator('[data-plan-status]')).toContainText(
+    'Subactivity recorded.',
+  );
+
+  const subActivityCard = page
+    .getByTestId('activity-card')
+    .filter({ hasText: 'Health Camp Team' })
+    .first();
+  await subActivityCard
+    .locator('summary')
+    .filter({ hasText: 'Record a session' })
+    .click();
+  await subActivityCard
+    .locator('md-outlined-text-field[name="sessionDate"] input')
+    .fill('2027-09-12');
+  await subActivityCard
+    .locator('md-outlined-text-field[name="sessionHours"] input')
+    .fill('2');
+  await subActivityCard.getByRole('button', { name: 'Save session' }).click();
+  await expect(page.locator('[data-plan-status]')).toContainText('Session saved.');
+  await expect(subActivityCard).toContainText('2 h');
+
   await nav.getByRole('button', { name: 'Students' }).click();
-  await expect(page.getByTestId('placeholder-students')).toBeVisible();
+  await expect(page.getByTestId('students-page')).toBeVisible();
+  await expect(page.getByTestId('students-empty')).toBeVisible();
+  await page.getByTestId('start-add-student').click();
+  const addStudentForm = page.locator(
+    'form[data-students-form="add-student"]',
+  );
+  await addStudentForm
+    .locator('md-outlined-text-field[name="enrollmentNumber"] input')
+    .fill('NSS-001');
+  await addStudentForm
+    .locator('md-outlined-text-field[name="name"] input')
+    .fill('Anita Example');
+  await addStudentForm
+    .locator('md-outlined-text-field[name="batchLabel"] input')
+    .fill('Plus One');
+  await addStudentForm
+    .locator('md-outlined-text-field[name="grade"] input')
+    .fill('11');
+  await page.getByTestId('save-student').click();
+  await expect(page.locator('[data-students-status]')).toContainText(
+    'Added Anita Example',
+  );
+  await expect(page.getByTestId('student-card')).toContainText('NSS-001');
+  await expect(page.getByTestId('student-card')).toContainText('Plus One');
+
+  // The same enrollment number with different casing is rejected, never merged.
+  await page.getByTestId('start-add-student').click();
+  const duplicateForm = page.locator('form[data-students-form="add-student"]');
+  await duplicateForm
+    .locator('md-outlined-text-field[name="enrollmentNumber"] input')
+    .fill('nss-001');
+  await duplicateForm
+    .locator('md-outlined-text-field[name="name"] input')
+    .fill('Duplicate Name');
+  await duplicateForm
+    .locator('md-outlined-text-field[name="batchLabel"] input')
+    .fill('Plus One');
+  await page.getByTestId('save-student').click();
+  await expect(page.locator('[data-students-status]')).toContainText(
+    'Enrollment numbers must be unique',
+  );
+  await expect(page.getByTestId('student-card')).toHaveCount(1);
 
   await nav.getByRole('button', { name: 'More' }).click();
   await expect(page.getByTestId('more-page')).toBeVisible();
   await page.locator('.link-list__item[data-route="attendance"]').click();
-  await expect(page.getByTestId('placeholder-attendance')).toBeVisible();
+  await expect(page.getByTestId('attendance-page')).toBeVisible();
+  await page
+    .getByTestId('attendance-subactivity-select')
+    .selectOption({ label: 'Health Camp Team' });
+  await page.getByTestId('attendance-session-select').selectOption({ index: 0 });
+
+  const sessionRow = page
+    .getByTestId('attendance-row')
+    .filter({ hasText: 'Anita Example' });
+  await expect(sessionRow).toBeVisible();
+  await sessionRow.getByRole('button', { name: 'Present' }).click();
+  await expect(sessionRow.getByTestId('attendance-mark')).toHaveText('Present');
+
+  await page.getByTestId('attendance-tab-meetings').click();
+  await expect(page.getByTestId('meetings-empty')).toBeVisible();
+  await page.getByTestId('start-add-meeting').click();
+  await page
+    .locator('md-outlined-text-field[name="meetingDate"] input')
+    .fill('2027-09-20');
+  await page
+    .locator('md-outlined-text-field[name="meetingTitle"] input')
+    .fill('Monthly NSS meeting');
+  await page
+    .locator('md-outlined-text-field[name="durationHours"] input')
+    .fill('1');
+  await page.getByTestId('save-meeting').click();
+  await expect(page.locator('[data-attendance-status]')).toContainText(
+    'Meeting recorded.',
+  );
+  const meetingRow = page
+    .getByTestId('meeting-card')
+    .getByTestId('attendance-row')
+    .filter({ hasText: 'Anita Example' });
+  await meetingRow.getByRole('button', { name: 'Present' }).click();
+  await expect(meetingRow.getByTestId('attendance-mark')).toHaveText('Present');
 
   await nav.getByRole('button', { name: 'More' }).click();
   await page.locator('.link-list__item[data-route="finance"]').click();
@@ -273,6 +383,21 @@ test('shell loads, action plans persist and the app reopens offline', async ({
   await expect(page.getByTestId('dashboard-page')).toBeVisible();
   await expect(page.getByText(SCHOOL_NAME)).toBeVisible();
   await expect(page.getByText('Annual plan progress')).toBeVisible();
+
+  // Student and attendance records survive a reload while offline.
+  await nav.getByRole('button', { name: 'Students' }).click();
+  await expect(page.getByTestId('student-card')).toContainText('Anita Example');
+  await expect(page.getByTestId('student-card')).toContainText('NSS-001');
+
+  await nav.getByRole('button', { name: 'More' }).click();
+  await page.locator('.link-list__item[data-route="attendance"]').click();
+  await expect(page.getByTestId('attendance-page')).toBeVisible();
+  await expect(
+    page
+      .getByTestId('attendance-row')
+      .filter({ hasText: 'Anita Example' })
+      .getByTestId('attendance-mark'),
+  ).toHaveText('Present');
 
   await context.setOffline(false);
 
