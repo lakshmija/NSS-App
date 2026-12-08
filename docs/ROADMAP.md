@@ -1,8 +1,8 @@
 # Roadmap - NSS Officer Desk
 
-Status: **M2 complete (`0.3.0`).** Academic years and annual action plans are
-implemented. Activities, students, attendance, finance and reports remain
-placeholders.
+Status: **M3 complete (`0.4.0`).** Academic years, annual action plans, recorded
+activities, subactivities and sessions are implemented. Students, attendance,
+finance and reports remain placeholders.
 
 ## Delivery rules
 
@@ -22,8 +22,8 @@ placeholders.
 
 ## Version plan
 
-M0 shipped the scaffold at `0.1.0`; M1 is `0.2.0`; M2 is `0.3.0`. Versions are local
-application releases, not npm publications.
+M0 shipped the scaffold at `0.1.0`; M1 is `0.2.0`; M2 is `0.3.0`; M3 is `0.4.0`.
+Versions are local application releases, not npm publications.
 
 | Milestone | Version | Meaning |
 | --- | --- | --- |
@@ -185,12 +185,13 @@ progress, decimal-hour conversion, year history.
 - Targets accept decimal hours, round once to whole minutes and display as hours.
   Completed hours come from the shared `buildPlanProgress` domain calculator,
   which already accepts parent and child session contributions without
-  deduplication. Sessions arrive in M3, so completed hours are 0 h in M2.
+  deduplication. M3 wired recorded activity sessions into that calculator; before
+  M3 the session list was empty, so completed hours were 0 h.
 - `npm run lint` - passed.
 - `npm run typecheck` - passed.
-- `npm test` - 9 files, 59 tests passed, including prescribed immutability, plan
+- `npm test` - 10 files, 68 tests passed, including prescribed immutability, plan
   copy isolation, progress fixtures, decimal-hour conversion, year history and
-  v1 -> v3 / v2 -> v3 migrations.
+  v1 -> v2 / v2 -> v3 / v3 -> v4 migrations.
 - `npm run build` - passed; production PWA audit passed with zero remote origins.
 - `npm run test:e2e` - Playwright journey covers year creation, type targets,
   custom activity, prescribed import, plan copy, archived read-only state,
@@ -225,6 +226,22 @@ parent/child activity-hour totals.
 
 **Tests:** depth limit, mixed-type totals, parent/child double counting,
 multi-session sums, deletion guards.
+
+**Status:** Complete - released as `0.4.0` from `feature/m3-activities-sessions`.
+
+**Evidence:**
+
+- Dexie schema v4 adds the `activities` and `activitySessions` tables; the v3 -> v4
+  upgrade is tested with fixture data.
+- The activity register enforces the two-level hierarchy, prescribed immutability,
+  archive and deletion guards, all through repository transactions.
+- `npm run lint` - passed.
+- `npm run typecheck` - passed.
+- `npm test` - 10 files, 68 tests passed, including activity depth limits, mixed-type
+  totals, parent/child contributions, multi-session sums and deletion guards.
+- `npm run build` - passed; production PWA audit passed with zero remote origins.
+- `npm run test:e2e` - Playwright journey covers the activity register, activity
+  recording and offline reload.
 
 **Version:** `0.4.0`
 
@@ -404,8 +421,6 @@ on the officer's phone.
 
 ## Recommended immediate next milestone
 
-M2 is complete and merged locally. Implement **M3 - Activities, subactivities and
-sessions** on `feature/m3-activities-sessions`, including the parent/child
-session contributions that `buildPlanProgress` already accepts. Do not start
-students, attendance or finance until M3's session model and activity-hour rules
-are stable.
+M3 is complete and merged locally. Implement **M4 - Students, Excel import and
+attendance** on `feature/m4-students-attendance`. Do not start finance or reports
+until M4's session/attendance model and student-hour rules are stable.

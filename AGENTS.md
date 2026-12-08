@@ -6,8 +6,9 @@
 Officer to manage academic-year action plans, activities, students, attendance,
 hours, funds, expenses and reports on a phone.
 
-The repository has completed **M2 - Academic years and annual action plans**
-(`0.3.0`). Activities, students, attendance, finance and reports remain
+The repository has completed **M3 - Activities, subactivities and sessions**
+(`0.4.0`). Recorded activities and dated sessions are implemented on top of the
+academic years and action plans. Students, attendance, finance and reports remain
 placeholders. The blueprint lives in:
 
 - `docs/PRODUCT_REQUIREMENTS.md` - confirmed requirements and acceptance criteria.

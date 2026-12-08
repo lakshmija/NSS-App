@@ -5,12 +5,13 @@ A local-first, offline-first progressive web app for one National Service Scheme
 activities, students, attendance, hours, funds, expenses and auditable reports on
 a phone.
 
-> **Status: M2 academic years and action plans complete (`0.3.0`).** Later domain
-> modules are not implemented yet. The app now has typed IndexedDB/Dexie storage,
-> an editable unit profile, academic years, annual action plans with prescribed and
-> custom definitions, targets and dashboard progress, plus a verified offline app
-> shell. It does **not** yet record activities, students, attendance or finance.
-> Do not treat the placeholder screens as finished features.
+> **Status: M3 academic years, action plans, activities and sessions complete (`0.4.0`).**
+> Later domain modules are not implemented yet. The app now has typed
+> IndexedDB/Dexie storage, an editable unit profile, academic years, annual action
+> plans with prescribed and custom definitions, targets and dashboard progress, a
+> recorded activity register with two-level subactivities and dated sessions, plus
+> a verified offline app shell. It does **not** yet manage students, attendance,
+> finance or reports. Do not treat the placeholder screens as finished features.
 
 ## What the finished app will do
 
@@ -35,7 +36,7 @@ Milestones: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 Decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md).
 Agent instructions: [`AGENTS.md`](AGENTS.md).
 
-## Current implementation (through M2)
+## Current implementation (through M3)
 
 | Concern | Choice |
 | --- | --- |
@@ -44,7 +45,7 @@ Agent instructions: [`AGENTS.md`](AGENTS.md).
 | UI | Lit 3 + `@material/web` 2.5 (Material 3) |
 | Routing | Dependency-free hash router (`#/...`) |
 | PWA | `vite-plugin-pwa` + Workbox full-shell precache |
-| Persistence | Dexie 4 + IndexedDB, schema version 3 |
+| Persistence | Dexie 4 + IndexedDB, schema version 4 |
 | Validation | Zod at form and IndexedDB-row boundaries |
 | Unit tests | Vitest + `fake-indexeddb` for Dexie/migration tests |
 | Browser test | Playwright (installed Chrome) for shell, navigation, persistence and offline reopen |
@@ -85,9 +86,25 @@ Implemented in M2:
   the source year.
 - Archived years are read-only until the officer explicitly reopens one with a
   stored correction reason.
-- Dashboard and action-plan progress come from one shared domain calculator.
-  Session hours arrive in M3, so completed hours are 0 h until then.
+- Dashboard and action-plan progress come from one shared domain calculator. Completed
+  hours are derived from recorded activity sessions; the calculator counts parent and
+  child sessions without deduplication.
+
 - Dexie schema v3 with a tested v2 -> v3 migration.
+
+## Implemented in M3:
+
+- Recorded activities: main events and two-level subactivities with one activity
+  type per activity and mixed types allowed between parent and child.
+- Dated sessions per activity, stored as whole minutes; multi-day events use
+  multiple sessions.
+- Activity-hour contributions count parent and child sessions separately, with the
+  intentional double-counting rule kept in the shared domain calculator.
+- Activity archive/delete guards, prescribed-activity immutability and the
+  subactivity depth limit enforced in the repository.
+- Dexie schema v4 with a tested v3 -> v4 migration.
+- Dashboard and action-plan totals reconcile through the shared activity
+  contribution calculator.
 
 ## Requirements
 
@@ -233,10 +250,9 @@ docs/                      # product, domain, architecture, roadmap, ADRs
 
 ## Next milestone
 
-M2 is complete. The next milestone is **M3 - Activities, subactivities and
-sessions** on `feature/m3-activities-sessions`: two-level activities, dated
-sessions and parent/child activity-hour totals that feed the existing plan
-progress calculator.
+M3 is complete. The next milestone is **M4 - Students, Excel import and
+attendance** on `feature/m4-students-attendance`.
 
-Versioning follows semantic versioning. M1 is `0.2.0`, M2 is `0.3.0`, and
-`1.0.0` is reserved for the M8 release after phone installation is verified.
+Versioning follows semantic versioning. M1 is `0.2.0`, M2 is `0.3.0`, M3 is
+`0.4.0`, and `1.0.0` is reserved for the M8 release after phone installation is
+verified.

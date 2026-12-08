@@ -1,9 +1,9 @@
 # Domain Model - NSS Officer Desk
 
-Status: **M2 academic years and action plans implemented.** The `UnitProfile`,
-`AcademicYear`, `ActionPlan` and `ActivityDefinition` records and the versioned
-Dexie schema exist. The remaining entities and calculations below are the design
-target for M3-M8.
+Status: **M3 academic years, action plans, activities and sessions implemented.**
+The `UnitProfile`, `AcademicYear`, `ActionPlan`, `ActivityDefinition`, `Activity`
+and `Session` records and the versioned Dexie schema exist. The remaining entities
+and calculations below are the design target for M4-M8.
 
 This document defines the entities, relationships, invariants and calculations
 that every feature must share. It deliberately avoids inventing NSS rules or
@@ -136,7 +136,7 @@ Rules:
 - If a prescribed definition has a `targetMinutes`, the dashboard shows target,
   completed and remaining for it.
 
-## 5. Activities, subactivities and sessions
+## 5. Activities, subactivities and sessions (implemented in M3)
 
 ### `Activity`
 

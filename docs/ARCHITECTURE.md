@@ -32,7 +32,7 @@ The repository already contains a working, verified PWA scaffold:
 | Routing | Dependency-free hash router (`#/...`) |
 | PWA | `vite-plugin-pwa` 2 + Workbox `generateSW` |
 | Tests | Vitest (node) + `fake-indexeddb`; Playwright with installed Chrome |
-| Persistence | Dexie 4 + IndexedDB, schema v3; unit profile, academic years, action plans and definitions |
+| Persistence | Dexie 4 + IndexedDB, schema v4; unit profile, academic years, action plans, activity definitions, recorded activities and activity sessions |
 | Validation | Zod at settings form and IndexedDB-row boundaries |
 
 ### Decision: keep the Lit scaffold
@@ -96,7 +96,8 @@ Rules:
 - One database (`nss-officer-desk`) with explicit schema versions and migrations.
 - M1 shipped schema v2: `settings` (unit profile, indexed by `updatedAt`) and
   `meta` (schema metadata). M2 added schema v3 with `academicYears`, `actionPlans`
-  and `activityDefinitions`. Both the v1 -> v2 and v2 -> v3 upgrades are tested
+  and `activityDefinitions`. M3 added schema v4 with `activities` and
+  `activitySessions`. The v1 -> v2, v2 -> v3 and v3 -> v4 upgrades are tested
   with fixture data.
 - Tables are typed; repositories expose intention-revealing operations rather
   than raw table access from components.
@@ -110,12 +111,12 @@ Rules:
 ### Tables
 
 The final schema follows `docs/DOMAIN_MODEL.md`. M1 implements `settings` and
-`meta`; M2 implements `academicYears`, `actionPlans` and `activityDefinitions`.
-Planned tables:
+`meta`; M2 implements `academicYears`, `actionPlans` and `activityDefinitions`;
+M3 implements `activities` and `activitySessions`. Planned tables:
 
-`activities`, `sessions`, `activityAttendance`, `meetings`, `meetingAttendance`,
-`students`, `studentEnrollments`, `expenseCategories`,
-`financialTransactions`, `fundraiserDetails`.
+`activityAttendance`, `meetings`, `meetingAttendance`, `students`,
+`studentEnrollments`, `expenseCategories`, `financialTransactions`,
+`fundraiserDetails`.
 
 Add indexes for the queries the UI actually needs, for example:
 
