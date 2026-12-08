@@ -5,15 +5,16 @@ A local-first, offline-first progressive web app for one National Service Scheme
 activities, students, attendance, hours, funds, expenses and auditable reports on
 a phone.
 
-> **Status: M4 students, import and attendance complete (`0.5.0`).**
-> Later domain modules are not implemented yet. The app now has typed
-> IndexedDB/Dexie storage, an editable unit profile, academic years, annual action
-> plans with prescribed and custom definitions, targets and dashboard progress, a
-> recorded activity register with two-level subactivities and dated sessions,
-> stable student identities with year-specific enrolments, validated Excel/CSV
-> import, subactivity-session attendance and a separate regular-meeting register,
-> plus a verified offline app shell. It does **not** yet manage hours reporting,
-> finance or reports. Do not treat the placeholder screens as finished features.
+> **Status: M5 student-hour calculations and registers complete (`0.6.0`).**
+> The app now has typed IndexedDB/Dexie storage, an editable unit profile,
+> academic years, annual action plans with prescribed and custom definitions,
+> targets and dashboard progress, a recorded activity register with two-level
+> subactivities and dated sessions, stable student identities with year-specific
+> enrolments, validated Excel/CSV import, subactivity-session attendance, a
+> separate regular-meeting register, and student-wise activity, session and
+> meeting attendance reports with filters. It does **not** yet manage finance or
+> PDF/Excel exports. Do not treat the remaining placeholder screens as finished
+> features.
 
 ## What the finished app will do
 
@@ -38,7 +39,7 @@ Milestones: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 Decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md).
 Agent instructions: [`AGENTS.md`](AGENTS.md).
 
-## Current implementation (through M4)
+## Current implementation (through M5)
 
 | Concern | Choice |
 | --- | --- |
@@ -128,6 +129,25 @@ Implemented in M2:
   attendance is never mixed with activity attendance.
 - Student and attendance registers with archived-year read-only handling.
 - Dexie schema v5 with a tested v4 -> v5 migration.
+
+## Implemented in M5:
+
+- Per-student activity hours derived only from Present attendance at subactivity
+  sessions. Absent earns zero, there is no partial state, and main-activity
+  attendance can never become student credit.
+- Per-student meeting hours only when the meeting records a duration and has the
+  explicit student-hour award flag.
+- Activity hours, meeting hours and plan/activity hours are displayed as separate
+  measures; the app never produces a combined volunteer-hours total.
+- Student-wise activity report, activity/session attendance report and
+  meeting-wise attendance report, all computed through the shared
+  `src/domain/student-hours.ts` projections.
+- Filters for academic year, date range, activity type, main event, student and
+  stream, with the applied filters stated above every report.
+- Linked meetings contribute to plan progress beside activity sessions
+  (`buildMeetingContributions`), and the dashboard keeps session and meeting
+  subtotals visible.
+- No Dexie schema change is required for M5.
 
 ## Requirements
 
@@ -251,7 +271,7 @@ src/
   app/                     # <nss-app> shell, navigation, hash route table
   data/                    # Dexie schema, migrations, repositories, Zod schemas
   domain/                  # pure domain types and rules
-  features/                # dashboard, action-plan, activities, students, attendance, settings, more
+  features/                # dashboard, action-plan, activities, students, attendance, reports, settings, more
   pwa/                     # service-worker registration and storage status
   shared/                  # icons, theme, formatting and escaping helpers
   styles/                  # M3 tokens + app CSS
@@ -273,9 +293,9 @@ docs/                      # product, domain, architecture, roadmap, ADRs
 
 ## Next milestone
 
-M4 is complete. The next milestone is **M5 - Student-hour calculations and
-registers** on `feature/m5-student-hours`.
+M5 is complete. The next milestone is **M6 - Finance, fund categories and
+fundraiser details** on `feature/m6-finance`.
 
 Versioning follows semantic versioning. M1 is `0.2.0`, M2 is `0.3.0`, M3 is
-`0.4.0`, M4 is `0.5.0`, and `1.0.0` is reserved for the M8 release after phone
-installation is verified.
+`0.4.0`, M4 is `0.5.0`, M5 is `0.6.0`, and `1.0.0` is reserved for the M8 release
+after phone installation is verified.

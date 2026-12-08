@@ -1,9 +1,10 @@
 # Roadmap - NSS Officer Desk
 
-Status: **M4 complete (`0.5.0`).** Academic years, annual action plans, recorded
+Status: **M5 complete (`0.6.0`).** Academic years, annual action plans, recorded
 activities, subactivities and sessions, student identities, year-specific
-enrolments, spreadsheet import, subactivity attendance and the regular meeting
-register are implemented. Finance and reports remain placeholders.
+enrolments, spreadsheet import, subactivity attendance, the regular meeting
+register and per-student hour/attendance reports are implemented. Finance and
+printable/spreadsheet export remain placeholders.
 
 ## Delivery rules
 
@@ -24,7 +25,8 @@ register are implemented. Finance and reports remain placeholders.
 ## Version plan
 
 M0 shipped the scaffold at `0.1.0`; M1 is `0.2.0`; M2 is `0.3.0`; M3 is `0.4.0`;
-M4 is `0.5.0`. Versions are local application releases, not npm publications.
+M4 is `0.5.0` and M5 is `0.6.0`. Versions are local application releases, not npm
+publications.
 
 | Milestone | Version | Meaning |
 | --- | --- | --- |
@@ -345,6 +347,25 @@ rules, separation of totals, filter correctness.
 
 **Version:** `0.6.0`
 
+**Status:** Complete - released as `0.6.0` from `feature/m5-student-hours`.
+
+**Evidence:**
+
+- `src/domain/student-hours.ts` derives per-student activity and meeting minutes,
+  builds the three report projections and states applied filters. Activity credit
+  comes only from Present attendance at subactivity sessions.
+- `src/domain/plan-progress.ts` adds explicit linked-meeting contributions
+  (`buildMeetingContributions`, `buildPlanContributions`) beside session
+  contributions and keeps `typeSessionCompleted` / `typeMeetingCompleted`
+  separate. `buildPlanProgress` never clamps completed hours to the target.
+- `src/features/reports/reports-controller.ts` and `reports-page.ts` replace the
+  reports placeholder with the student-hour, session-attendance and
+  meeting-attendance registers plus year/date/type/main-event/student/stream
+  filters. Applied filters are always listed above the report.
+- `tests/student-hours.test.ts` covers derivation, per-session independence,
+  main-activity exclusion, meeting award rules, filter correctness, separation of
+  plan/student totals and the attendance registers.
+
 ## M6 - Finance, fund categories and fundraiser details
 
 **Branch:** `feature/m6-finance`
@@ -452,6 +473,6 @@ on the officer's phone.
 
 ## Recommended immediate next milestone
 
-M4 is complete and merged locally. Implement **M5 - Student-hour calculations and
-registers** on `feature/m5-student-hours`. Do not start finance or reports until
-the per-student hour rules and attendance reports are stable.
+M5 is complete and merged locally. Implement **M6 - Finance, fund categories and
+fundraiser details** on `feature/m6-finance`. Do not start printable/spreadsheet
+exports until the finance rules are stable.

@@ -47,7 +47,11 @@ function storageSupport(storage: StorageSnapshot): string {
   return 'Quota information unavailable in this browser';
 }
 
-function planProgressRow(label: string, progress: Progress): string {
+function planProgressRow(
+  label: string,
+  progress: Progress,
+  breakdown?: { sessionMinutes: number; meetingMinutes: number },
+): string {
   const percent =
     progress.targetMinutes > 0
       ? Math.min(
@@ -61,6 +65,10 @@ function planProgressRow(label: string, progress: Progress): string {
     progress.overTargetMinutes > 0
       ? `Over target by ${formatMinutesAsHours(progress.overTargetMinutes)}`
       : `${formatMinutesAsHours(progress.remainingMinutes)} remaining`;
+  const breakdownText =
+    breakdown && breakdown.meetingMinutes > 0
+      ? `Activity sessions ${formatMinutesAsHours(breakdown.sessionMinutes)} · linked meetings ${formatMinutesAsHours(breakdown.meetingMinutes)}`
+      : '';
 
   return `
     <div class="progress-row">
@@ -74,6 +82,7 @@ function planProgressRow(label: string, progress: Progress): string {
         <span style="width: ${percent}%"></span>
       </div>
       <p class="progress-row__meta">${summary}</p>
+      ${breakdownText ? `<p class="progress-row__meta" data-testid="progress-breakdown">${breakdownText}</p>` : ''}
     </div>
   `;
 }
@@ -125,6 +134,10 @@ function renderPlanSection(view: DashboardView): string {
   }
 
   const { year, plan, progress } = view.plan;
+  const typeBreakdown = (type: 'orientation' | 'community_service' | 'campus_activities') => ({
+    sessionMinutes: progress.typeSessionCompleted[type],
+    meetingMinutes: progress.typeMeetingCompleted[type],
+  });
   return `
     <section class="section" aria-labelledby="plan-heading">
       <div class="section__header">
@@ -142,9 +155,9 @@ function renderPlanSection(view: DashboardView): string {
         </div>
       </div>
       <div class="progress-stack">
-        ${planProgressRow(ACTIVITY_TYPE_LABELS.orientation, progress.typeProgress.orientation)}
-        ${planProgressRow(ACTIVITY_TYPE_LABELS.community_service, progress.typeProgress.community_service)}
-        ${planProgressRow(ACTIVITY_TYPE_LABELS.campus_activities, progress.typeProgress.campus_activities)}
+        ${planProgressRow(ACTIVITY_TYPE_LABELS.orientation, progress.typeProgress.orientation, typeBreakdown('orientation'))}
+        ${planProgressRow(ACTIVITY_TYPE_LABELS.community_service, progress.typeProgress.community_service, typeBreakdown('community_service'))}
+        ${planProgressRow(ACTIVITY_TYPE_LABELS.campus_activities, progress.typeProgress.campus_activities, typeBreakdown('campus_activities'))}
       </div>
       ${
         progress.definitionProgress.length > 0
@@ -164,7 +177,7 @@ function renderPlanSection(view: DashboardView): string {
                       <span class="definition-progress__name">${escapeHtml(item.definition.name)}</span>
                       <span class="definition-progress__type">${ACTIVITY_TYPE_LABELS[item.definition.activityType]}</span>
                     </div>
-                    ${planProgressRow('Target progress', item.progress)}
+                    ${planProgressRow('Target progress', item.progress, item.breakdown)}
                   </div>`,
                 )
                 .join('')}
@@ -195,8 +208,9 @@ export function renderDashboard(view: DashboardView): string {
         <p class="hero__body">
           Academic years, annual action plans, recorded activities, students,
           enrolments and attendance are stored locally with integer-minute
-          targets and protected prescribed definitions. Finance and reports arrive
-          in later milestones.
+          targets and protected prescribed definitions. Student-hour and
+          attendance reports are available now; finance arrives in a later
+          milestone.
         </p>
         <div class="hero__actions">
           <md-filled-button data-route="settings" data-testid="setup-profile">
@@ -204,6 +218,7 @@ export function renderDashboard(view: DashboardView): string {
             ${configured ? 'Edit profile' : 'Set up profile'}
           </md-filled-button>
           <md-text-button data-route="action-plan">Action plan</md-text-button>
+          <md-text-button data-route="reports">Reports</md-text-button>
         </div>
       </section>
 

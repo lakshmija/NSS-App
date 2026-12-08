@@ -12,6 +12,13 @@ import {
 } from '../src/domain/action-plan';
 import type { Activity, ActivitySession } from '../src/domain/activity';
 import { buildPlanProgress } from '../src/domain/plan-progress';
+import {
+  buildMeetingAttendanceReport,
+  buildSessionAttendanceReport,
+  buildStudentHoursReport,
+  emptyReportFilters,
+  type ReportSource,
+} from '../src/domain/student-hours';
 import { emptyStudentImportMapping } from '../src/domain/student-import';
 import type { Student, StudentEnrollment } from '../src/domain/student';
 import type { Meeting } from '../src/domain/attendance';
@@ -27,6 +34,10 @@ import { renderDashboard } from '../src/features/dashboard/dashboard-page';
 import { renderMore } from '../src/features/more/more-page';
 import { getModulePlaceholder } from '../src/features/placeholders/module-placeholders';
 import { renderPlaceholder } from '../src/features/placeholders/placeholder-page';
+import {
+  renderReports,
+  type ReportsView,
+} from '../src/features/reports/reports-page';
 import { renderSettings } from '../src/features/settings/settings-page';
 import {
   renderStudents,
@@ -594,9 +605,183 @@ describe('attendance page', () => {
   });
 });
 
+describe('reports page', () => {
+  const reportStudent: Student = {
+    id: 'student-report-1',
+    enrollmentNumber: 'NSS-010',
+    normalizedEnrollmentNumber: 'NSS-010',
+    applicationNumber: '',
+    name: 'Anita Example',
+    phone: '',
+    dateOfBirth: null,
+    gender: '',
+    bloodType: '',
+    nssEnrollmentDate: null,
+    createdAt: '2026-12-07T10:00:00.000Z',
+    updatedAt: '2026-12-07T10:00:00.000Z',
+  };
+  const reportEnrollment: StudentEnrollment = {
+    id: 'enrollment-report-1',
+    studentId: reportStudent.id,
+    academicYearId: year.id,
+    batchLabel: 'Plus One',
+    grade: '11',
+    stream: 'Science',
+    status: 'active',
+    startDate: null,
+    endDate: null,
+    createdAt: '2026-12-07T10:00:00.000Z',
+    updatedAt: '2026-12-07T10:00:00.000Z',
+  };
+  const main: Activity = {
+    id: 'report-main',
+    actionPlanId: plan.id,
+    parentActivityId: null,
+    definitionId: null,
+    source: 'custom',
+    prescribedKey: null,
+    activityType: 'community_service',
+    name: 'Community Outreach',
+    description: '',
+    status: 'active',
+    targetMinutes: null,
+    sortOrder: 1,
+    createdAt: '2026-12-07T10:00:00.000Z',
+    updatedAt: '2026-12-07T10:00:00.000Z',
+  };
+  const sub: Activity = {
+    ...main,
+    id: 'report-sub',
+    parentActivityId: main.id,
+    name: 'Village Cleanup',
+    activityType: 'community_service',
+    sortOrder: 1,
+  };
+  const subSession: ActivitySession = {
+    id: 'report-session',
+    activityId: sub.id,
+    date: '2026-09-12',
+    minutes: 120,
+    createdAt: '2026-12-07T10:00:00.000Z',
+    updatedAt: '2026-12-07T10:00:00.000Z',
+  };
+  const meeting: Meeting = {
+    id: 'report-meeting',
+    academicYearId: year.id,
+    date: '2026-09-20',
+    title: 'Monthly NSS meeting',
+    description: '',
+    durationMinutes: 60,
+    linkedActivityId: sub.id,
+    linkedSessionId: subSession.id,
+    contributesToPlan: true,
+    awardsStudentHours: true,
+    createdAt: '2026-12-07T10:00:00.000Z',
+    updatedAt: '2026-12-07T10:00:00.000Z',
+  };
+  const source: ReportSource = {
+    actionPlanId: plan.id,
+    academicYearId: year.id,
+    activities: [main, sub],
+    sessions: [subSession],
+    attendance: [
+      {
+        id: 'report-attendance',
+        sessionId: subSession.id,
+        studentId: reportStudent.id,
+        status: 'present',
+        recordedAt: '2026-12-07T10:00:00.000Z',
+        updatedAt: '2026-12-07T10:00:00.000Z',
+      },
+    ],
+    meetings: [meeting],
+    meetingAttendance: [
+      {
+        id: 'report-meeting-attendance',
+        meetingId: meeting.id,
+        studentId: reportStudent.id,
+        status: 'present',
+        recordedAt: '2026-12-07T10:00:00.000Z',
+        updatedAt: '2026-12-07T10:00:00.000Z',
+      },
+    ],
+    students: [reportStudent],
+    enrollments: [reportEnrollment],
+    filters: emptyReportFilters(),
+  };
+  const baseView: ReportsView = {
+    years: [year],
+    selectedYear: year,
+    plan,
+    filters: emptyReportFilters(),
+    filterErrors: {},
+    appliedFilters: [
+      { key: 'year', label: 'Academic year', value: year.label },
+    ],
+    mainActivities: [main],
+    roster: [{ student: reportStudent, enrollment: reportEnrollment }],
+    streams: ['Science'],
+    tab: 'students',
+    studentReport: buildStudentHoursReport(source),
+    sessionReport: buildSessionAttendanceReport(source),
+    meetingReport: buildMeetingAttendanceReport(source),
+    loading: false,
+    loadError: null,
+  };
+
+  it('renders student activity and meeting hours as separate measures', () => {
+    const html = renderReports(baseView);
+    expect(html).toContain('data-testid="reports-page"');
+    expect(html).toContain('Student-wise activity report');
+    expect(html).toContain('Anita Example');
+    expect(html).toContain('data-testid="student-activity-hours"');
+    expect(html).toContain('2 h');
+    expect(html).toContain('1 h');
+    expect(html).toContain('never produces a combined');
+    expect(html).toContain('Academic year: 2026-27');
+    expect(html).toContain('data-reports-filter="activityType"');
+  });
+
+  it('renders session and meeting registers with their own attendance', () => {
+    const sessionHtml = renderReports({
+      ...baseView,
+      tab: 'sessions',
+    });
+    expect(sessionHtml).toContain('Activity/session attendance');
+    expect(sessionHtml).toContain('Village Cleanup');
+    expect(sessionHtml).toContain('Main event: Community Outreach');
+    expect(sessionHtml).toContain('Student marks');
+
+    const meetingHtml = renderReports({
+      ...baseView,
+      tab: 'meetings',
+    });
+    expect(meetingHtml).toContain('Meeting-wise attendance');
+    expect(meetingHtml).toContain('Monthly NSS meeting');
+    expect(meetingHtml).toContain('Student hours');
+    expect(meetingHtml).toContain('Plan hours');
+  });
+
+  it('shows filter errors and honest empty states without fake rows', () => {
+    const html = renderReports({
+      ...baseView,
+      filterErrors: { toDate: 'The end date must be on or after the start date.' },
+      appliedFilters: [],
+      tab: 'students',
+      studentReport: { rows: [], totals: { ...baseView.studentReport.totals, activityMinutes: 0 } },
+      sessionReport: { rows: [], totals: { present: 0, absent: 0, unmarked: 0 } },
+      meetingReport: { rows: [], totals: { present: 0, absent: 0, unmarked: 0 } },
+    });
+    expect(html).toContain('The end date must be on or after the start date.');
+    expect(html).toContain('No enrolled students match these filters');
+    expect(html).toContain('No report filters are applied.');
+    expect(html).not.toContain('demo student');
+  });
+});
+
 describe('placeholder and more pages', () => {
   it('renders an explicit placeholder for every remaining planned module', () => {
-    for (const route of ['finance', 'reports'] as const) {
+    for (const route of ['finance'] as const) {
       const module = getModulePlaceholder(route);
       expect(module).not.toBeNull();
       const html = renderPlaceholder(module!);
@@ -611,6 +796,7 @@ describe('placeholder and more pages', () => {
     expect(getModulePlaceholder('activities')).toBeNull();
     expect(getModulePlaceholder('students')).toBeNull();
     expect(getModulePlaceholder('attendance')).toBeNull();
+    expect(getModulePlaceholder('reports')).toBeNull();
     expect(getModulePlaceholder('settings')).toBeNull();
   });
 

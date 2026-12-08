@@ -2,9 +2,10 @@
  * Plan progress calculators. Activity hours, per-student hours and meeting
  * student hours are separate measures and are never combined here.
  *
- * Completed hours come from persisted activity sessions through
- * `buildActivityContributions`; meeting contributions are labelled separately
- * and arrive with the meeting register in M5.
+ * Completed plan hours come from persisted activity sessions through
+ * `buildActivityContributions` and from explicitly eligible linked meetings
+ * through `buildMeetingContributions`. The meeting subtotal is kept separately
+ * so a report can label it as a meeting contribution.
  */
 import {
   ACTIVITY_TYPES,
@@ -15,6 +16,7 @@ import {
   type TypeTargets,
 } from './action-plan';
 import type { Activity, ActivitySession } from './activity';
+import type { Meeting } from './attendance';
 
 export interface ActivityContribution {
   activityType: ActivityType;
@@ -32,13 +34,26 @@ export interface Progress {
   overTargetMinutes: number;
 }
 
+export interface ProgressBreakdown {
+  /** Session-only minutes; never includes meeting contributions. */
+  sessionMinutes: number;
+  /** Explicit linked-meeting minutes, labelled separately. */
+  meetingMinutes: number;
+}
+
 export interface DefinitionProgress {
   definition: ActivityDefinition;
   progress: Progress;
+  breakdown: ProgressBreakdown;
 }
 
 export interface PlanProgress {
+  /** Total completed plan minutes by type (sessions + eligible meetings). */
   typeCompleted: TypeTargets;
+  /** Session-only subtotal by type, kept separate for display. */
+  typeSessionCompleted: TypeTargets;
+  /** Linked-meeting subtotal by type, kept separate for display. */
+  typeMeetingCompleted: TypeTargets;
   typeProgress: Record<ActivityType, Progress>;
   definitionProgress: DefinitionProgress[];
 }
@@ -73,6 +88,19 @@ export function activityMinutesByType(
   return totals;
 }
 
+function minutesBySource(
+  contributions: readonly ActivityContribution[],
+  source: 'session' | 'meeting',
+): TypeTargets {
+  return activityMinutesByType(
+    contributions.filter((contribution) =>
+      source === 'meeting'
+        ? contribution.source === 'meeting'
+        : contribution.source !== 'meeting',
+    ),
+  );
+}
+
 /** Sum contributed minutes by linked plan definition. */
 export function definitionMinutes(
   contributions: readonly ActivityContribution[],
@@ -87,13 +115,33 @@ export function definitionMinutes(
   return totals;
 }
 
+function definitionBreakdown(
+  contributions: readonly ActivityContribution[],
+): Record<string, ProgressBreakdown> {
+  const totals: Record<string, ProgressBreakdown> = {};
+  for (const contribution of contributions) {
+    if (!contribution.definitionId) continue;
+    const entry =
+      totals[contribution.definitionId] ??
+      (totals[contribution.definitionId] = {
+        sessionMinutes: 0,
+        meetingMinutes: 0,
+      });
+    if (contribution.source === 'meeting') {
+      entry.meetingMinutes += wholeMinutes(contribution.minutes);
+    } else {
+      entry.sessionMinutes += wholeMinutes(contribution.minutes);
+    }
+  }
+  return totals;
+}
+
 /**
  * Build the plan contributions from recorded activity sessions.
  *
  * Every session of an active activity contributes its minutes once. Parent and
  * child sessions are both included on purpose; the parent/child double counting
- * is a product rule (ADR-006), never a bug. Meeting contributions use the
- * separate `source: 'meeting'` flag and are added by the meeting register in M5.
+ * is a product rule (ADR-006), never a bug.
  */
 export function buildActivityContributions(
   activities: readonly Activity[],
@@ -114,6 +162,48 @@ export function buildActivityContributions(
 }
 
 /**
+ * Build explicit linked-meeting contributions to plan hours.
+ *
+ * A meeting contributes only when it is linked to an active activity and has a
+ * duration. Its minutes use the linked activity's type and definition so the
+ * contribution appears beside activity sessions without being merged into them.
+ */
+export function buildMeetingContributions(
+  meetings: readonly Meeting[],
+  activities: readonly Activity[],
+): ActivityContribution[] {
+  const contributions: ActivityContribution[] = [];
+  for (const meeting of meetings) {
+    if (!meeting.contributesToPlan) continue;
+    if (meeting.durationMinutes === null) continue;
+    if (meeting.linkedActivityId === null) continue;
+    const activity = activities.find(
+      (item) => item.id === meeting.linkedActivityId,
+    );
+    if (!activity || activity.status !== 'active') continue;
+    contributions.push({
+      activityType: activity.activityType,
+      definitionId: activity.definitionId,
+      minutes: meeting.durationMinutes,
+      source: 'meeting',
+    });
+  }
+  return contributions;
+}
+
+/** Session and meeting contributions together, in one persisted list. */
+export function buildPlanContributions(
+  activities: readonly Activity[],
+  sessions: readonly ActivitySession[],
+  meetings: readonly Meeting[] = [],
+): ActivityContribution[] {
+  return [
+    ...buildActivityContributions(activities, sessions),
+    ...buildMeetingContributions(meetings, activities),
+  ];
+}
+
+/**
  * Build every plan total from the same persisted contribution list.
  * Completed hours are never clamped to the target.
  */
@@ -123,7 +213,10 @@ export function buildPlanProgress(
   contributions: readonly ActivityContribution[] = [],
 ): PlanProgress {
   const typeCompleted = activityMinutesByType(contributions);
+  const typeSessionCompleted = minutesBySource(contributions, 'session');
+  const typeMeetingCompleted = minutesBySource(contributions, 'meeting');
   const perDefinition = definitionMinutes(contributions);
+  const perDefinitionBreakdown = definitionBreakdown(contributions);
 
   const typeProgress = Object.fromEntries(
     ACTIVITY_TYPES.map((type) => [
@@ -140,7 +233,17 @@ export function buildPlanProgress(
         definition.targetMinutes ?? 0,
         perDefinition[definition.id] ?? 0,
       ),
+      breakdown: perDefinitionBreakdown[definition.id] ?? {
+        sessionMinutes: 0,
+        meetingMinutes: 0,
+      },
     }));
 
-  return { typeCompleted, typeProgress, definitionProgress };
+  return {
+    typeCompleted,
+    typeSessionCompleted,
+    typeMeetingCompleted,
+    typeProgress,
+    definitionProgress,
+  };
 }

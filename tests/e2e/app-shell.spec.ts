@@ -313,7 +313,24 @@ test('shell loads, action plans persist and the app reopens offline', async ({
 
   await nav.getByRole('button', { name: 'More' }).click();
   await page.locator('.link-list__item[data-route="reports"]').click();
-  await expect(page.getByTestId('placeholder-reports')).toBeVisible();
+  await expect(page.getByTestId('reports-page')).toBeVisible();
+  const reportRow = page
+    .getByTestId('student-report-row')
+    .filter({ hasText: 'Anita Example' });
+  await expect(reportRow.getByTestId('student-activity-hours')).toHaveText('2 h');
+  // No meeting duration award was ticked, so meeting hours stay zero.
+  await expect(reportRow.getByTestId('student-meeting-hours')).toHaveText('0 h');
+  await expect(page.getByTestId('applied-filters')).toContainText(
+    'Academic year: 2027-28',
+  );
+  await page.getByTestId('reports-tab-sessions').click();
+  await expect(page.getByTestId('session-report-row')).toContainText(
+    'Health Camp Team',
+  );
+  await page.getByTestId('reports-tab-meetings').click();
+  await expect(page.getByTestId('meeting-report-row')).toContainText(
+    'Monthly NSS meeting',
+  );
 
   await nav.getByRole('button', { name: 'More' }).click();
   await page.locator('.link-list__item[data-route="settings"]').click();
