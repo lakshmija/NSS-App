@@ -30,6 +30,7 @@ export interface ActivitiesView {
   editingActivityId: string | null;
   confirmingDeleteActivityId: string | null;
   archivingActivityId: string | null;
+  pendingDeleteSessionId: string | null;
 }
 
 function field(
@@ -224,10 +225,55 @@ function activityCard(view: ActivitiesView, activity: Activity): string {
           (session) => `
         <div class="activity-session">
           <span>${formatDateOnly(session.date)}</span>
-          <span>${formatMinutesAsHours(session.minutes)}</span>
-        </div>`,
+          <span class="activity-session__end">
+            <span>${formatMinutesAsHours(session.minutes)}</span>
+            ${editable ? `<md-text-button data-plan-action="start-delete-session" data-session-id="${session.id}">Delete</md-text-button>` : ''}
+          </span>
+        </div>
+        ${
+          editable && view.pendingDeleteSessionId === session.id
+            ? `<div class="confirm-card" role="alert">
+                <p class="confirm-card__text">
+                  Delete the ${formatDateOnly(session.date)} session? Any
+                  attendance recorded for this session is removed with it.
+                </p>
+                <div class="confirm-card__actions">
+                  <md-filled-button class="button-danger" data-plan-action="confirm-delete-session">
+                    Delete session
+                  </md-filled-button>
+                  <md-text-button data-plan-action="cancel-delete-session">Cancel</md-text-button>
+                </div>
+              </div>`
+            : ''
+        }`,
         )
         .join('')}</div>` : ''}
+      ${
+        editable
+          ? `<details class="session-disclosure">
+              <summary>Record a session</summary>
+              <form class="stack-form" data-plan-form="save-session" data-activity-id="${activity.id}">
+                ${field('sessionDate', 'Session date', '', {
+                  type: 'date',
+                  required: true,
+                  error: view.fieldErrors.sessionDate,
+                })}
+                ${field('sessionHours', 'Duration in hours', '', {
+                  inputMode: 'decimal',
+                  required: true,
+                  supportingText: 'Stored as whole minutes. Parent and child sessions both count.',
+                  error: view.fieldErrors.sessionHours,
+                })}
+                <div class="form-actions">
+                  <md-filled-button type="submit" ${view.saving ? 'disabled' : ''}>
+                    ${icon('save', { slot: 'icon' })}
+                    ${view.saving ? 'Saving…' : 'Save session'}
+                  </md-filled-button>
+                </div>
+              </form>
+            </details>`
+          : ''
+      }
       <div class="definition-card__actions">
         ${editable ? `
           <md-text-button data-plan-action="start-edit-activity" data-activity-id="${activity.id}">

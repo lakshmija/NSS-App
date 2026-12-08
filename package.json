@@ -1,6 +1,6 @@
 {
   "name": "nss-app",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "A fully local, offline-first Material 3 progressive web app.",
@@ -25,6 +25,7 @@
     "@material/web": "^2.5.0",
     "dexie": "^4.4.7",
     "lit": "^3.3.3",
+    "read-excel-file": "^9.3.25",
     "workbox-window": "^7.4.1",
     "zod": "^4.6.7"
   },

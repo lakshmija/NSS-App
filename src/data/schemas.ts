@@ -5,6 +5,11 @@
  */
 import { z } from 'zod';
 import { ACTIVITY_TYPES, DEFINITION_SOURCES } from '../domain/action-plan';
+import { ATTENDANCE_STATUSES } from '../domain/attendance';
+import {
+  STUDENT_ENROLLMENT_STATUSES,
+  normalizeEnrollmentNumber,
+} from '../domain/student';
 import { UNIT_PROFILE_ID } from '../domain/settings';
 import { isDateOnly } from '../shared/date';
 import { MAX_DURATION_MINUTES } from '../shared/duration';
@@ -281,3 +286,221 @@ export const prescribedDefinitionImportSchema = z
 export type PrescribedDefinitionImport = z.infer<
   typeof prescribedDefinitionImportSchema
 >;
+
+const studentText = (max: number, label: string) =>
+  z
+    .string()
+    .trim()
+    .max(max, `${label} must be ${max} characters or fewer.`);
+
+export const studentInputSchema = z
+  .object({
+    enrollmentNumber: studentText(60, 'Enrollment number').pipe(
+      z.string().min(1, 'Enter an enrollment number.'),
+    ),
+    applicationNumber: studentText(60, 'Application number'),
+    name: studentText(160, 'Student name').pipe(
+      z.string().min(1, 'Enter the student name.'),
+    ),
+    phone: studentText(30, 'Phone number'),
+    dateOfBirth: dateOnlySchema.nullable(),
+    gender: studentText(40, 'Gender'),
+    bloodType: studentText(20, 'Blood type'),
+    nssEnrollmentDate: dateOnlySchema.nullable(),
+  })
+  .strict();
+
+export type ValidatedStudentInput = z.infer<typeof studentInputSchema>;
+
+export const studentSchema = studentInputSchema
+  .extend({
+    id: z.string().min(1),
+    normalizedEnrollmentNumber: z.string().min(1),
+    createdAt: z.string().min(1),
+    updatedAt: z.string().min(1),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (
+      value.normalizedEnrollmentNumber !==
+      normalizeEnrollmentNumber(value.enrollmentNumber)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['normalizedEnrollmentNumber'],
+        message: 'The normalized enrollment number is inconsistent.',
+      });
+    }
+  });
+
+const enrollmentFieldsSchema = z
+  .object({
+    academicYearId: z.string().min(1),
+    batchLabel: studentText(60, 'Batch label').pipe(
+      z.string().min(1, 'Enter a batch label.'),
+    ),
+    grade: studentText(40, 'Grade'),
+    stream: studentText(80, 'Stream'),
+    status: z.enum(STUDENT_ENROLLMENT_STATUSES),
+    startDate: dateOnlySchema.nullable(),
+    endDate: dateOnlySchema.nullable(),
+  })
+  .strict();
+
+function refineEnrollmentDates(
+  value: {
+    startDate: string | null;
+    endDate: string | null;
+  },
+  context: z.RefinementCtx,
+): void {
+  if (
+    value.startDate !== null &&
+    value.endDate !== null &&
+    value.endDate < value.startDate
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['endDate'],
+      message: 'Enrollment end date must not be before the start date.',
+    });
+  }
+}
+
+export const enrollmentInputSchema =
+  enrollmentFieldsSchema.superRefine(refineEnrollmentDates);
+
+export type ValidatedEnrollmentInput = z.infer<typeof enrollmentInputSchema>;
+
+export const studentEnrollmentSchema = enrollmentFieldsSchema
+  .extend({
+    id: z.string().min(1),
+    studentId: z.string().min(1),
+    createdAt: z.string().min(1),
+    updatedAt: z.string().min(1),
+  })
+  .superRefine(refineEnrollmentDates);
+
+export const attendanceStatusSchema = z.enum(ATTENDANCE_STATUSES);
+
+export const activityAttendanceInputSchema = z
+  .object({
+    sessionId: z.string().min(1),
+    studentId: z.string().min(1),
+    status: attendanceStatusSchema,
+  })
+  .strict();
+
+export const activityAttendanceSchema = z
+  .object({
+    id: z.string().min(1),
+    sessionId: z.string().min(1),
+    studentId: z.string().min(1),
+    status: attendanceStatusSchema,
+    recordedAt: z.string().min(1),
+    updatedAt: z.string().min(1),
+  })
+  .strict();
+
+const meetingText = (max: number, label: string) =>
+  z
+    .string()
+    .trim()
+    .max(max, `${label} must be ${max} characters or fewer.`);
+
+const optionalPositiveMinutes = z
+  .number()
+  .int()
+  .min(1, 'A meeting duration must be at least one minute.')
+  .max(MAX_DURATION_MINUTES)
+  .nullable();
+
+const meetingFieldsSchema = z
+  .object({
+    academicYearId: z.string().min(1),
+    date: dateOnlySchema,
+    title: meetingText(160, 'Meeting title').pipe(
+      z.string().min(1, 'Enter a meeting title.'),
+    ),
+    description: meetingText(500, 'Meeting description'),
+    durationMinutes: optionalPositiveMinutes,
+    linkedActivityId: z.string().min(1).nullable(),
+    linkedSessionId: z.string().min(1).nullable(),
+    contributesToPlan: z.boolean(),
+    awardsStudentHours: z.boolean(),
+  })
+  .strict();
+
+function refineMeetingFlags(
+  value: {
+    durationMinutes: number | null;
+    linkedActivityId: string | null;
+    linkedSessionId: string | null;
+    contributesToPlan: boolean;
+    awardsStudentHours: boolean;
+  },
+  context: z.RefinementCtx,
+): void {
+  if (value.linkedSessionId !== null && value.linkedActivityId === null) {
+    context.addIssue({
+      code: 'custom',
+      path: ['linkedSessionId'],
+      message: 'Choose a linked activity before linking a session.',
+    });
+  }
+  if (value.contributesToPlan) {
+    if (value.linkedActivityId === null) {
+      context.addIssue({
+        code: 'custom',
+        path: ['contributesToPlan'],
+        message: 'Only a linked meeting can contribute to plan hours.',
+      });
+    }
+    if (value.durationMinutes === null) {
+      context.addIssue({
+        code: 'custom',
+        path: ['contributesToPlan'],
+        message: 'Enter a duration before contributing to plan hours.',
+      });
+    }
+  }
+  if (value.awardsStudentHours && value.durationMinutes === null) {
+    context.addIssue({
+      code: 'custom',
+      path: ['awardsStudentHours'],
+      message: 'Enter a duration before awarding student hours.',
+    });
+  }
+}
+
+export const meetingInputSchema =
+  meetingFieldsSchema.superRefine(refineMeetingFlags);
+
+export type ValidatedMeetingInput = z.infer<typeof meetingInputSchema>;
+
+export const meetingSchema = meetingFieldsSchema
+  .extend({
+    id: z.string().min(1),
+    createdAt: z.string().min(1),
+    updatedAt: z.string().min(1),
+  })
+  .superRefine(refineMeetingFlags);
+
+export const meetingAttendanceInputSchema = z
+  .object({
+    meetingId: z.string().min(1),
+    studentId: z.string().min(1),
+    status: attendanceStatusSchema,
+  })
+  .strict();
+
+export const meetingAttendanceSchema = z
+  .object({
+    id: z.string().min(1),
+    meetingId: z.string().min(1),
+    studentId: z.string().min(1),
+    status: attendanceStatusSchema,
+    recordedAt: z.string().min(1),
+    updatedAt: z.string().min(1),
+  })
+  .strict();

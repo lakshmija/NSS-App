@@ -178,13 +178,16 @@ await check('no remote origins in HTML, CSS or JS', async () => {
       } catch {
         continue;
       }
-      // SVG/XML namespaces, Zod's JSON Schema identifiers and Workbox's
-      // documentation link are identifiers, not runtime network requests.
+      // SVG/XML namespaces, OOXML spreadsheet namespaces, Zod's JSON Schema
+      // identifiers and Workbox's documentation link are identifiers, not
+      // runtime network requests.
       if (
         hostname === 'www.w3.org' ||
         hostname === 'bit.ly' ||
         hostname === 'json-schema.org' ||
-        hostname === 'tinyurl.com'
+        hostname === 'tinyurl.com' ||
+        hostname === 'schemas.openxmlformats.org' ||
+        hostname === 'purl.oclc.org'
       ) {
         continue;
       }

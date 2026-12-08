@@ -7,6 +7,14 @@ import {
   type ActivityRepository,
 } from '../data/activity-repository';
 import {
+  createAttendanceRepository,
+  type AttendanceRepository,
+} from '../data/attendance-repository';
+import {
+  createStudentRepository,
+  type StudentRepository,
+} from '../data/student-repository';
+import {
   createSettingsRepository,
   type SettingsRepository,
 } from '../data/settings-repository';
@@ -20,10 +28,14 @@ import {
 import { ActionPlanController } from '../features/action-plan/action-plan-controller';
 import { renderActionPlan } from '../features/action-plan/action-plan-page';
 import { renderActivities } from '../features/activities/activities-page';
+import { AttendanceController } from '../features/attendance/attendance-controller';
+import { renderAttendance } from '../features/attendance/attendance-page';
 import { renderDashboard } from '../features/dashboard/dashboard-page';
 import { renderMore } from '../features/more/more-page';
 import { getModulePlaceholder } from '../features/placeholders/module-placeholders';
 import { renderPlaceholder } from '../features/placeholders/placeholder-page';
+import { StudentsController } from '../features/students/students-controller';
+import { renderStudents } from '../features/students/students-page';
 import { saveSettingsProfile } from '../features/settings/settings-actions';
 import { renderSettings } from '../features/settings/settings-page';
 import {
@@ -95,7 +107,11 @@ export class NssApp extends HTMLElement {
   private readonly settingsRepository: SettingsRepository;
   private readonly actionPlanRepository: ActionPlanRepository;
   private readonly activityRepository: ActivityRepository;
+  private readonly studentRepository: StudentRepository;
+  private readonly attendanceRepository: AttendanceRepository;
   private readonly actionPlan: ActionPlanController;
+  private readonly students: StudentsController;
+  private readonly attendance: AttendanceController;
 
   private route: RouteId;
   private themeMode: ThemeMode;
@@ -127,9 +143,23 @@ export class NssApp extends HTMLElement {
     this.settingsRepository = createSettingsRepository(this.db);
     this.actionPlanRepository = createActionPlanRepository(this.db);
     this.activityRepository = createActivityRepository(this.db);
+    this.studentRepository = createStudentRepository(this.db);
+    this.attendanceRepository = createAttendanceRepository(this.db);
     this.actionPlan = new ActionPlanController(this.actionPlanRepository, this.activityRepository, {
       onChange: () => this.renderRoute(),
     });
+    this.students = new StudentsController(
+      this.actionPlanRepository,
+      this.studentRepository,
+      { onChange: () => this.renderRoute() },
+    );
+    this.attendance = new AttendanceController(
+      this.actionPlanRepository,
+      this.activityRepository,
+      this.studentRepository,
+      this.attendanceRepository,
+      { onChange: () => this.renderRoute() },
+    );
 
     this.themeMode = loadThemeMode(this.storage);
     this.profile = createDefaultUnitProfile();
@@ -183,6 +213,8 @@ export class NssApp extends HTMLElement {
     this.handleScroll();
     void this.loadProfile();
     void this.actionPlan.load();
+    void this.students.load();
+    void this.attendance.load();
     void this.refreshStorageStatus(true);
   }
 
@@ -296,6 +328,12 @@ export class NssApp extends HTMLElement {
       case 'activities':
         main.innerHTML = renderActivities(this.actionPlan.activitiesView());
         break;
+      case 'students':
+        main.innerHTML = renderStudents(this.students.view());
+        break;
+      case 'attendance':
+        main.innerHTML = renderAttendance(this.attendance.view());
+        break;
       case 'settings':
         main.innerHTML = renderSettings({
           profile: this.profile,
@@ -405,6 +443,8 @@ export class NssApp extends HTMLElement {
     this.settingsFieldErrors = {};
     this.settingsSaved = false;
     this.renderRoute();
+    if (next === 'students') void this.students.load();
+    if (next === 'attendance') void this.attendance.load();
     window.scrollTo(0, 0);
     this.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true });
   };
@@ -495,6 +535,28 @@ export class NssApp extends HTMLElement {
       return;
     }
 
+    const studentsActionEl =
+      target.closest<HTMLElement>('[data-students-action]');
+    const studentsAction = studentsActionEl?.dataset.studentsAction;
+    if (studentsAction) {
+      event.preventDefault();
+      this.students.handleAction(studentsAction, studentsActionEl.dataset);
+      return;
+    }
+
+    const attendanceActionEl = target.closest<HTMLElement>(
+      '[data-attendance-action]',
+    );
+    const attendanceAction = attendanceActionEl?.dataset.attendanceAction;
+    if (attendanceAction) {
+      event.preventDefault();
+      this.attendance.handleAction(
+        attendanceAction,
+        attendanceActionEl.dataset,
+      );
+      return;
+    }
+
     const routeEl = target.closest<HTMLElement>('[data-route]');
     const route = routeEl?.dataset.route;
     if (isRouteId(route)) {
@@ -510,6 +572,60 @@ export class NssApp extends HTMLElement {
     const yearSelect = target.closest<HTMLSelectElement>('#plan-year-select');
     if (yearSelect) {
       this.actionPlan.selectYear(yearSelect.value);
+      return;
+    }
+
+    const studentsYear = target.closest<HTMLSelectElement>(
+      '#students-year-select',
+    );
+    if (studentsYear) {
+      this.students.selectYear(studentsYear.value);
+      return;
+    }
+
+    const attendanceYear = target.closest<HTMLSelectElement>(
+      '#attendance-year-select',
+    );
+    if (attendanceYear) {
+      this.attendance.selectYear(attendanceYear.value);
+      return;
+    }
+
+    const attendanceSubActivity = target.closest<HTMLSelectElement>(
+      '#attendance-subactivity-select',
+    );
+    if (attendanceSubActivity) {
+      this.attendance.selectSubActivity(attendanceSubActivity.value);
+      return;
+    }
+
+    const attendanceSession = target.closest<HTMLSelectElement>(
+      '#attendance-session-select',
+    );
+    if (attendanceSession) {
+      this.attendance.selectSession(attendanceSession.value);
+      return;
+    }
+
+    const importMapping = target.closest<HTMLSelectElement>(
+      '[data-import-mapping]',
+    );
+    if (importMapping) {
+      const fieldName = importMapping.dataset.importMapping ?? '';
+      const value = importMapping.value;
+      this.students.setImportMapping(
+        fieldName,
+        value === '' ? null : Number(value),
+      );
+      return;
+    }
+
+    const studentFileInput = target.closest<HTMLInputElement>(
+      '#student-import-file',
+    );
+    const studentFile = studentFileInput?.files?.[0];
+    if (studentFile) {
+      void this.students.acceptImportFile(studentFile);
       return;
     }
 
@@ -534,6 +650,20 @@ export class NssApp extends HTMLElement {
     if (planForm) {
       event.preventDefault();
       void this.actionPlan.submit(planForm, form);
+      return;
+    }
+
+    const studentsForm = form.dataset.studentsForm;
+    if (studentsForm) {
+      event.preventDefault();
+      void this.students.submit(studentsForm, form);
+      return;
+    }
+
+    const attendanceForm = form.dataset.attendanceForm;
+    if (attendanceForm) {
+      event.preventDefault();
+      void this.attendance.submit(attendanceForm, form);
       return;
     }
 
