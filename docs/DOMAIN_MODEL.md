@@ -1,9 +1,10 @@
 # Domain Model - NSS Officer Desk
 
-Status: **M3 academic years, action plans, activities and sessions implemented.**
-The `UnitProfile`, `AcademicYear`, `ActionPlan`, `ActivityDefinition`, `Activity`
-and `Session` records and the versioned Dexie schema exist. The remaining entities
-and calculations below are the design target for M4-M8.
+Status: **M4 student identities, enrolments, attendance and meetings implemented.**
+The `UnitProfile`, `AcademicYear`, `ActionPlan`, `ActivityDefinition`, `Activity`,
+`Session`, `Student`, `StudentEnrollment`, `ActivityAttendance`, `Meeting` and
+`MeetingAttendance` records and the versioned Dexie schema exist. Student-hour
+calculations, finance and reports below remain the design target for M5-M8.
 
 This document defines the entities, relationships, invariants and calculations
 that every feature must share. It deliberately avoids inventing NSS rules or
@@ -182,7 +183,7 @@ Rules:
 Every main activity and subactivity contributes through its sessions. There is no
 stored activity duration field that could drift from the session sum.
 
-### `ActivityAttendance`
+### `ActivityAttendance` (implemented in M4)
 
 | Field | Type | Rules |
 | --- | --- | --- |
@@ -190,7 +191,7 @@ stored activity duration field that could drift from the session sum.
 | `sessionId` | string | Must belong to a subactivity, never a main activity. |
 | `studentId` | string | Student in the relevant year/batch. |
 | `status` | `present \| absent` | No partial state. |
-| `recordedAt` | timestamp | Audit. |
+| `recordedAt`, `updatedAt` | timestamp | Audit. |
 
 Unique constraint: one attendance row per `(sessionId, studentId)`.
 
@@ -202,7 +203,7 @@ Rules:
 - Editing attendance changes per-student credit only; it never changes activity
   hours.
 
-## 6. Regular meetings
+## 6. Regular meetings (implemented in M4)
 
 ### `Meeting`
 
@@ -210,7 +211,7 @@ Rules:
 | --- | --- | --- |
 | `id` | string | Stable identifier. |
 | `academicYearId` | string | Owning year. |
-| `meetingDate` | date-only | Required. |
+| `date` | date-only | Required. |
 | `title` | string | Required. |
 | `description` | string? | Optional. |
 | `durationMinutes` | integer? | Optional; required for any hour contribution. |
@@ -240,7 +241,7 @@ Rules:
   leave it unlinked or `contributesToPlan = false` to avoid unintended duplicate
   plan hours.
 
-## 7. Students and enrolment
+## 7. Students and enrolment (implemented in M4)
 
 ### `Student` (stable identity)
 

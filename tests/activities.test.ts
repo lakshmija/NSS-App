@@ -422,7 +422,7 @@ describe('schema v3 -> v4 migration', () => {
       newId: nextActivityId,
     });
 
-    expect(db.verno).toBe(4);
+    expect(db.verno).toBe(5);
     expect(await db.academicYears.count()).toBe(1);
     expect(await db.actionPlans.count()).toBe(1);
     expect(await db.activityDefinitions.count()).toBe(0);
@@ -431,7 +431,7 @@ describe('schema v3 -> v4 migration', () => {
     expect(await db.activitySessions.count()).toBe(0);
     await expect(db.meta.get('schemaVersion')).resolves.toMatchObject({
       key: 'schemaVersion',
-      value: '4',
+      value: '5',
     });
 
     // Recorded activities created after the upgrade are preserved and readable.

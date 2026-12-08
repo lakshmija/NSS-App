@@ -1,8 +1,9 @@
 # Roadmap - NSS Officer Desk
 
-Status: **M3 complete (`0.4.0`).** Academic years, annual action plans, recorded
-activities, subactivities and sessions are implemented. Students, attendance,
-finance and reports remain placeholders.
+Status: **M4 complete (`0.5.0`).** Academic years, annual action plans, recorded
+activities, subactivities and sessions, student identities, year-specific
+enrolments, spreadsheet import, subactivity attendance and the regular meeting
+register are implemented. Finance and reports remain placeholders.
 
 ## Delivery rules
 
@@ -22,8 +23,8 @@ finance and reports remain placeholders.
 
 ## Version plan
 
-M0 shipped the scaffold at `0.1.0`; M1 is `0.2.0`; M2 is `0.3.0`; M3 is `0.4.0`.
-Versions are local application releases, not npm publications.
+M0 shipped the scaffold at `0.1.0`; M1 is `0.2.0`; M2 is `0.3.0`; M3 is `0.4.0`;
+M4 is `0.5.0`. Versions are local application releases, not npm publications.
 
 | Milestone | Version | Meaning |
 | --- | --- | --- |
@@ -279,6 +280,36 @@ meeting-level attendance.
 **Tests:** uniqueness, year history, import preview/commit, per-session
 attendance, meeting/activity separation.
 
+**Status:** Complete - released as `0.5.0` from `feature/m4-students-attendance`.
+
+**Evidence:**
+
+- Dexie schema v5 adds `students`, `studentEnrollments`, `activityAttendance`,
+  `meetings` and `meetingAttendance`, with compound uniqueness indexes; the v4 -> v5
+  upgrade is tested with a legacy fixture.
+- `src/domain/student.ts`, `src/domain/attendance.ts` and
+  `src/domain/student-import.ts` hold the pure identity, attendance, meeting and
+  import-preview rules; pages call the same functions.
+- `src/data/student-repository.ts` enforces trimmed, case-insensitive enrollment
+  uniqueness, one enrolment per student per year, archived-year read-only rules,
+  batch completion that preserves history, and an import commit that never
+  overwrites an existing student.
+- `src/data/attendance-repository.ts` rejects main-activity attendance, keeps
+  per-session uniqueness, validates meeting links and flags, and deletes meeting
+  attendance separately from activity attendance.
+- `src/data/student-import-reader.ts` reads locally bundled `.xlsx` workbooks and
+  `.csv` files, converts spreadsheet dates to date-only values, and caps file and
+  row sizes. The CSV template contains headers only.
+- `npm run lint` - passed.
+- `npm run typecheck` - passed.
+- `npm test` - all Vitest suites passed, including student uniqueness, year
+  history, import preview/commit, per-session attendance, meeting/activity
+  separation and the v4 -> v5 migration.
+- `npm run build` - passed; production PWA audit passed with zero remote origins.
+- `npm run test:e2e` - Playwright journey covers adding a student, rejecting a
+  duplicate enrollment number, recording a subactivity session, marking session
+  and meeting attendance, and offline reload persistence.
+
 **Version:** `0.5.0`
 
 ## M5 - Student-hour calculations and registers
@@ -421,6 +452,6 @@ on the officer's phone.
 
 ## Recommended immediate next milestone
 
-M3 is complete and merged locally. Implement **M4 - Students, Excel import and
-attendance** on `feature/m4-students-attendance`. Do not start finance or reports
-until M4's session/attendance model and student-hour rules are stable.
+M4 is complete and merged locally. Implement **M5 - Student-hour calculations and
+registers** on `feature/m5-student-hours`. Do not start finance or reports until
+the per-student hour rules and attendance reports are stable.

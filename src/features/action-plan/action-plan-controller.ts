@@ -210,6 +210,7 @@ export class ActionPlanController {
       editingActivityId: this.editingActivityId,
       confirmingDeleteActivityId: this.confirmingDeleteActivityId,
       archivingActivityId: this.archivingActivityId,
+      pendingDeleteSessionId: this.pendingDeleteSessionId,
     };
   }
 
@@ -988,7 +989,7 @@ export class ActionPlanController {
           minutes,
         });
       }
-      this.sessions = await this.activityRepository.listSessions(activity.id);
+      this.sessions = await this.activityRepository.listSessions();
       this.status = { tone: 'success', message: 'Session saved.' };
     } catch (error) {
       this.status = { tone: 'error', message: errorMessage(error) };
@@ -1135,7 +1136,7 @@ export class ActionPlanController {
     this.emit();
     try {
       await this.activityRepository.deleteSession(sessionId);
-      this.sessions = await this.activityRepository.listSessions(activity.id);
+      this.sessions = await this.activityRepository.listSessions();
       this.status = { tone: 'success', message: 'Session deleted.' };
     } catch (error) {
       this.status = { tone: 'error', message: errorMessage(error) };

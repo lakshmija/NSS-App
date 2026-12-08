@@ -12,10 +12,16 @@ import type {
   ActivityDefinition,
 } from '../domain/action-plan';
 import type { Activity, ActivitySession } from '../domain/activity';
+import type {
+  ActivityAttendance,
+  Meeting,
+  MeetingAttendance,
+} from '../domain/attendance';
+import type { Student, StudentEnrollment } from '../domain/student';
 import type { UnitProfile } from '../domain/settings';
 
 export const DATABASE_NAME = 'nss-officer-desk';
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
 
 export interface MetaRow {
   key: string;
@@ -31,6 +37,11 @@ export class NssDatabase extends Dexie {
   declare activityDefinitions: Table<ActivityDefinition, string>;
   declare activities: Table<Activity, string>;
   declare activitySessions: Table<ActivitySession, string>;
+  declare students: Table<Student, string>;
+  declare studentEnrollments: Table<StudentEnrollment, string>;
+  declare activityAttendance: Table<ActivityAttendance, string>;
+  declare meetings: Table<Meeting, string>;
+  declare meetingAttendance: Table<MeetingAttendance, string>;
 
   constructor(name: string = DATABASE_NAME) {
     super(name);
@@ -90,6 +101,37 @@ export class NssDatabase extends Dexie {
         await transaction.table<MetaRow>('meta').put({
           key: 'schemaVersion',
           value: '4',
+          updatedAt: new Date().toISOString(),
+        });
+      });
+
+    // v5 - students, year-specific enrolments, subactivity attendance, regular
+    // meetings and meeting attendance. Uniqueness is enforced by compound
+    // indexes as well as by the repositories.
+    this.version(5)
+      .stores({
+        settings: 'id, updatedAt',
+        meta: 'key',
+        academicYears: 'id, status, startDate, endDate, label',
+        actionPlans: 'id, &academicYearId, copiedFromPlanId',
+        activityDefinitions:
+          'id, actionPlanId, activityType, source, prescribedKey, [actionPlanId+prescribedKey], sortOrder',
+        activities:
+          'id, actionPlanId, [actionPlanId+parentActivityId], parentActivityId, definitionId, activityType, status, source, prescribedKey, sortOrder',
+        activitySessions: 'id, activityId, date',
+        students: 'id, &normalizedEnrollmentNumber, name, createdAt',
+        studentEnrollments:
+          'id, studentId, academicYearId, &[studentId+academicYearId], [academicYearId+status], batchLabel, status',
+        activityAttendance:
+          'id, sessionId, studentId, &[sessionId+studentId], status',
+        meetings: 'id, academicYearId, date, linkedActivityId, linkedSessionId',
+        meetingAttendance:
+          'id, meetingId, studentId, &[meetingId+studentId], status',
+      })
+      .upgrade(async (transaction) => {
+        await transaction.table<MetaRow>('meta').put({
+          key: 'schemaVersion',
+          value: '5',
           updatedAt: new Date().toISOString(),
         });
       });

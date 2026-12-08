@@ -349,6 +349,7 @@ export function createActivityRepository(
         'rw',
         db.activities,
         db.activitySessions,
+        db.activityAttendance,
         async () => {
           const sessionIds: string[] = [];
           const sessions = await db.activitySessions
@@ -357,6 +358,10 @@ export function createActivityRepository(
             .toArray();
           sessionIds.push(...sessions.map((session) => session.id));
           if (sessionIds.length > 0) {
+            await db.activityAttendance
+              .where('sessionId')
+              .anyOf(sessionIds)
+              .delete();
             await db.activitySessions.bulkDelete(sessionIds);
           }
           await db.activities.bulkDelete(subtree);
@@ -423,7 +428,15 @@ export function createActivityRepository(
       const existing = await readSessionRow(db, id);
       const activity = await readActivity(existing.activityId);
       await readEditablePlan(activity.actionPlanId);
-      return db.activitySessions.delete(id);
+      return db.transaction(
+        'rw',
+        db.activitySessions,
+        db.activityAttendance,
+        async () => {
+          await db.activityAttendance.where('sessionId').equals(id).delete();
+          await db.activitySessions.delete(id);
+        },
+      );
     },
   };
 }

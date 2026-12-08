@@ -1,9 +1,8 @@
 # Product Requirements - NSS Officer Desk
 
-Status: **Blueprint approved for planning; M2 academic years and action plans
-implemented.** Activities, students, attendance, finance and reports are still
-placeholders.
-Last updated: 2026-12-07.
+Status: **Blueprint approved for planning; M4 students, import and attendance
+implemented.** Finance, reports and student-hour reporting are still placeholders.
+Last updated: 2026-12-08.
 
 This document is the product source of truth. Implementation details live in
 `docs/ARCHITECTURE.md` and `docs/DOMAIN_MODEL.md`.

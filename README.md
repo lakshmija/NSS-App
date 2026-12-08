@@ -5,12 +5,14 @@ A local-first, offline-first progressive web app for one National Service Scheme
 activities, students, attendance, hours, funds, expenses and auditable reports on
 a phone.
 
-> **Status: M3 academic years, action plans, activities and sessions complete (`0.4.0`).**
+> **Status: M4 students, import and attendance complete (`0.5.0`).**
 > Later domain modules are not implemented yet. The app now has typed
 > IndexedDB/Dexie storage, an editable unit profile, academic years, annual action
 > plans with prescribed and custom definitions, targets and dashboard progress, a
-> recorded activity register with two-level subactivities and dated sessions, plus
-> a verified offline app shell. It does **not** yet manage students, attendance,
+> recorded activity register with two-level subactivities and dated sessions,
+> stable student identities with year-specific enrolments, validated Excel/CSV
+> import, subactivity-session attendance and a separate regular-meeting register,
+> plus a verified offline app shell. It does **not** yet manage hours reporting,
 > finance or reports. Do not treat the placeholder screens as finished features.
 
 ## What the finished app will do
@@ -36,7 +38,7 @@ Milestones: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 Decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md).
 Agent instructions: [`AGENTS.md`](AGENTS.md).
 
-## Current implementation (through M3)
+## Current implementation (through M4)
 
 | Concern | Choice |
 | --- | --- |
@@ -45,7 +47,7 @@ Agent instructions: [`AGENTS.md`](AGENTS.md).
 | UI | Lit 3 + `@material/web` 2.5 (Material 3) |
 | Routing | Dependency-free hash router (`#/...`) |
 | PWA | `vite-plugin-pwa` + Workbox full-shell precache |
-| Persistence | Dexie 4 + IndexedDB, schema version 4 |
+| Persistence | Dexie 4 + IndexedDB, schema version 5 |
 | Validation | Zod at form and IndexedDB-row boundaries |
 | Unit tests | Vitest + `fake-indexeddb` for Dexie/migration tests |
 | Browser test | Playwright (installed Chrome) for shell, navigation, persistence and offline reopen |
@@ -105,6 +107,27 @@ Implemented in M2:
 - Dexie schema v4 with a tested v3 -> v4 migration.
 - Dashboard and action-plan totals reconcile through the shared activity
   contribution calculator.
+
+## Implemented in M4:
+
+- Stable student identities kept separate from year-specific enrolments. Grade,
+  stream, batch label, status and dates live in the enrolment, so a later year
+  never rewrites earlier history.
+- Two consecutive batches can be active at once. Completing a batch changes only
+  enrolment status and preserves the student, attendance and all history.
+- Enrollment numbers are unique after trimming and ignoring letter case, with a
+  clear conflict message instead of a merge or overwrite.
+- Manual student entry plus `.xlsx`/`.csv` import with column mapping, a headers-only
+  CSV template, row-level validation, duplicate detection, preview counts and an
+  explicit commit. Import never changes an existing student.
+- Present/Absent attendance for subactivity sessions only, unique per student per
+  session. Main activities cannot carry attendance, and attendance never changes
+  activity hours.
+- A separate regular-meeting register with meeting attendance, an optional activity
+  or session link, and explicit plan-contribution and student-hour flags. Meeting
+  attendance is never mixed with activity attendance.
+- Student and attendance registers with archived-year read-only handling.
+- Dexie schema v5 with a tested v4 -> v5 migration.
 
 ## Requirements
 
@@ -228,7 +251,7 @@ src/
   app/                     # <nss-app> shell, navigation, hash route table
   data/                    # Dexie schema, migrations, repositories, Zod schemas
   domain/                  # pure domain types and rules
-  features/                # dashboard, action-plan, settings, more and placeholders
+  features/                # dashboard, action-plan, activities, students, attendance, settings, more
   pwa/                     # service-worker registration and storage status
   shared/                  # icons, theme, formatting and escaping helpers
   styles/                  # M3 tokens + app CSS
@@ -250,9 +273,9 @@ docs/                      # product, domain, architecture, roadmap, ADRs
 
 ## Next milestone
 
-M3 is complete. The next milestone is **M4 - Students, Excel import and
-attendance** on `feature/m4-students-attendance`.
+M4 is complete. The next milestone is **M5 - Student-hour calculations and
+registers** on `feature/m5-student-hours`.
 
 Versioning follows semantic versioning. M1 is `0.2.0`, M2 is `0.3.0`, M3 is
-`0.4.0`, and `1.0.0` is reserved for the M8 release after phone installation is
-verified.
+`0.4.0`, M4 is `0.5.0`, and `1.0.0` is reserved for the M8 release after phone
+installation is verified.

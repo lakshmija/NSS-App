@@ -193,10 +193,10 @@ export function renderDashboard(view: DashboardView): string {
         <span class="hero__eyebrow">${icon('bolt', 'icon--sm')} Local-first action plans · v${escapeHtml(view.version)}</span>
         <h1 class="hero__title" id="dashboard-title">Your NSS records, on your device</h1>
         <p class="hero__body">
-          Academic years, annual action plans, recorded activities and their
-          sessions are stored locally with integer-minute targets and protected
-          prescribed definitions. Students and finance arrive in later
-          milestones.
+          Academic years, annual action plans, recorded activities, students,
+          enrolments and attendance are stored locally with integer-minute
+          targets and protected prescribed definitions. Finance and reports arrive
+          in later milestones.
         </p>
         <div class="hero__actions">
           <md-filled-button data-route="settings" data-testid="setup-profile">
