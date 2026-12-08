@@ -3,6 +3,10 @@ import {
   type ActionPlanRepository,
 } from '../data/action-plan-repository';
 import {
+  createActivityRepository,
+  type ActivityRepository,
+} from '../data/activity-repository';
+import {
   createSettingsRepository,
   type SettingsRepository,
 } from '../data/settings-repository';
@@ -15,6 +19,7 @@ import {
 } from '../domain/settings';
 import { ActionPlanController } from '../features/action-plan/action-plan-controller';
 import { renderActionPlan } from '../features/action-plan/action-plan-page';
+import { renderActivities } from '../features/activities/activities-page';
 import { renderDashboard } from '../features/dashboard/dashboard-page';
 import { renderMore } from '../features/more/more-page';
 import { getModulePlaceholder } from '../features/placeholders/module-placeholders';
@@ -89,6 +94,7 @@ export class NssApp extends HTMLElement {
   private readonly db: NssDatabase;
   private readonly settingsRepository: SettingsRepository;
   private readonly actionPlanRepository: ActionPlanRepository;
+  private readonly activityRepository: ActivityRepository;
   private readonly actionPlan: ActionPlanController;
 
   private route: RouteId;
@@ -120,7 +126,8 @@ export class NssApp extends HTMLElement {
     this.db = createDatabase();
     this.settingsRepository = createSettingsRepository(this.db);
     this.actionPlanRepository = createActionPlanRepository(this.db);
-    this.actionPlan = new ActionPlanController(this.actionPlanRepository, {
+    this.activityRepository = createActivityRepository(this.db);
+    this.actionPlan = new ActionPlanController(this.actionPlanRepository, this.activityRepository, {
       onChange: () => this.renderRoute(),
     });
 
@@ -285,6 +292,9 @@ export class NssApp extends HTMLElement {
         break;
       case 'action-plan':
         main.innerHTML = renderActionPlan(this.actionPlan.view());
+        break;
+      case 'activities':
+        main.innerHTML = renderActivities(this.actionPlan.activitiesView());
         break;
       case 'settings':
         main.innerHTML = renderSettings({

@@ -11,10 +11,11 @@ import type {
   ActionPlan,
   ActivityDefinition,
 } from '../domain/action-plan';
+import type { Activity, ActivitySession } from '../domain/activity';
 import type { UnitProfile } from '../domain/settings';
 
 export const DATABASE_NAME = 'nss-officer-desk';
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 export interface MetaRow {
   key: string;
@@ -28,6 +29,8 @@ export class NssDatabase extends Dexie {
   declare academicYears: Table<AcademicYear, string>;
   declare actionPlans: Table<ActionPlan, string>;
   declare activityDefinitions: Table<ActivityDefinition, string>;
+  declare activities: Table<Activity, string>;
+  declare activitySessions: Table<ActivitySession, string>;
 
   constructor(name: string = DATABASE_NAME) {
     super(name);
@@ -65,6 +68,28 @@ export class NssDatabase extends Dexie {
         await transaction.table<MetaRow>('meta').put({
           key: 'schemaVersion',
           value: '3',
+          updatedAt: new Date().toISOString(),
+        });
+      });
+
+    // v4 - recorded activities (main events and subactivities) and their dated
+    // sessions. Activities may only exist under an editable academic year.
+    this.version(4)
+      .stores({
+        settings: 'id, updatedAt',
+        meta: 'key',
+        academicYears: 'id, status, startDate, endDate, label',
+        actionPlans: 'id, &academicYearId, copiedFromPlanId',
+        activityDefinitions:
+          'id, actionPlanId, activityType, source, prescribedKey, [actionPlanId+prescribedKey], sortOrder',
+        activities:
+          'id, actionPlanId, [actionPlanId+parentActivityId], parentActivityId, definitionId, activityType, status, source, prescribedKey, sortOrder',
+        activitySessions: 'id, activityId, date',
+      })
+      .upgrade(async (transaction) => {
+        await transaction.table<MetaRow>('meta').put({
+          key: 'schemaVersion',
+          value: '4',
           updatedAt: new Date().toISOString(),
         });
       });

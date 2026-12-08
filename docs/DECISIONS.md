@@ -408,6 +408,30 @@ custom definition that has linked activities or attendance.
 
 ---
 
+## ADR-022 - M3 stores recorded activities and sessions in IndexedDB schema v4
+
+**Context:** M3 adds a durable, transactional record of main activities,
+two-level subactivities and dated sessions, and needs an upgrade path from the
+M2 schema v3 for existing officer devices.
+
+**Decision:**
+
+- Add Dexie schema v4 with `activities` and `activitySessions` tables.
+- Activities carry `source` (`prescribed` | `custom`), nullable `definitionId`,
+  `parentActivityId`, `activityType`, `status` and an optional `targetMinutes`.
+- Sessions store the owning `activityId`, a date-only `date` and whole-minute
+  `minutes`.
+- The v3 -> v4 upgrade is additive and tested with fixture data.
+
+**Consequences:** Officer data written under schema v3 is preserved; recorded
+activities start empty on upgrade and are written through the activity repository.
+Parent and child sessions both count toward activity hours; no deduplication
+happens (see ADR-006).
+
+**Status:** Accepted and implemented in M3 (`0.4.0`).
+
+---
+
 ## Assumptions to validate with the officer
 
 1. Academic-year labels and start/end dates are supplied, not inferred from a

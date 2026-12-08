@@ -413,8 +413,8 @@ function renderTargetsSection(
       }
       <p class="form-help">
         Completed hours come from recorded sessions through the shared domain
-        calculation. Session recording arrives in M3, so completed hours stay 0
-        until then. Activity hours and per-student hours are never combined.
+        calculation. Session and meeting contributions are labelled separately.
+        Activity hours and per-student hours are never combined.
       </p>
       <div class="section__subheader">
         <h3 class="section__subtitle">Individual targets</h3>

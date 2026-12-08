@@ -148,6 +148,75 @@ export const activityDefinitionSchema = z
     }
   });
 
+const activityStatusSchema = z.enum(['active', 'archived']);
+export const activitySchema = z
+  .object({
+    id: z.string().min(1),
+    actionPlanId: z.string().min(1),
+    parentActivityId: z.string().min(1).nullable(),
+    definitionId: z.string().min(1).nullable(),
+    source: definitionSourceSchema,
+    prescribedKey: z.string().trim().min(1).max(80).nullable(),
+    activityType: activityTypeSchema,
+    name: z.string().trim().min(1).max(160),
+    description: z.string().trim().max(500),
+    status: activityStatusSchema,
+    targetMinutes: nullableMinutesSchema,
+    sortOrder: z.number().int().min(0),
+    createdAt: z.string().min(1),
+    updatedAt: z.string().min(1),
+  })
+  .strict();
+
+export type ActivityRow = z.infer<typeof activitySchema>;
+
+export const activitySessionSchema = z
+  .object({
+    id: z.string().min(1),
+    activityId: z.string().min(1),
+    date: dateOnlySchema,
+    minutes: z
+      .number()
+      .int()
+      .min(1, 'A session needs at least one minute.')
+      .max(MAX_DURATION_MINUTES),
+    createdAt: z.string().min(1),
+    updatedAt: z.string().min(1),
+  })
+  .strict();
+
+export type ActivitySessionRow = z.infer<typeof activitySessionSchema>;
+
+export const sessionInputSchema = z
+  .object({
+    date: dateOnlySchema,
+    minutes: z
+      .number()
+      .int()
+      .min(1, 'A session needs at least one minute.')
+      .max(MAX_DURATION_MINUTES),
+  })
+  .strict();
+
+export type SessionInput = z.infer<typeof sessionInputSchema>;
+
+export const activityInputSchema = z
+  .object({
+    actionPlanId: z.string().min(1),
+    parentActivityId: z.string().min(1).nullable(),
+    definitionId: z.string().min(1).nullable(),
+    source: definitionSourceSchema,
+    prescribedKey: z.string().trim().min(1).max(80).nullable(),
+    activityType: activityTypeSchema,
+    name: z.string().trim().min(1).max(160),
+    description: z.string().trim().max(500),
+    targetMinutes: nullableMinutesSchema,
+    sortOrder: z.number().int().min(0).optional(),
+  })
+  .strict();
+
+export type ActivityInputRow = z.infer<typeof activityInputSchema>;
+
 export const customDefinitionFieldsSchema = z
   .object({
     name: z.string().trim().min(1, 'Enter a custom activity name.').max(160),

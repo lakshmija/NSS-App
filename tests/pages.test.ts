@@ -157,7 +157,7 @@ describe('dashboard page', () => {
       storage,
       online: true,
       offlineReady: true,
-      version: '0.3.0',
+      version: '0.4.0',
       plan: null,
       hasYears: false,
     });
@@ -169,7 +169,7 @@ describe('dashboard page', () => {
     expect(html).toContain('Planned modules');
     expect(html).toContain('data-route="action-plan"');
     expect(html).toContain('data-route="students"');
-    expect(html).toContain('v0.3.0');
+    expect(html).toContain('v0.4.0');
     expect(html).toContain('Create your first academic year');
   });
 
@@ -181,7 +181,7 @@ describe('dashboard page', () => {
       storage,
       online: true,
       offlineReady: true,
-      version: '0.3.0',
+      version: '0.4.0',
       plan: {
         year,
         plan,
@@ -223,7 +223,7 @@ describe('dashboard page', () => {
       storage,
       online: true,
       offlineReady: true,
-      version: '0.3.0',
+      version: '0.4.0',
       plan: null,
       hasYears: true,
     });
@@ -240,7 +240,7 @@ describe('dashboard page', () => {
       storage: UNKNOWN_STORAGE,
       online: false,
       offlineReady: false,
-      version: '0.3.0',
+      version: '0.4.0',
       plan: null,
       hasYears: false,
     });
@@ -262,7 +262,7 @@ describe('dashboard page', () => {
       storage,
       online: true,
       offlineReady: true,
-      version: '0.3.0',
+      version: '0.4.0',
       plan: null,
       hasYears: false,
     });
@@ -347,7 +347,7 @@ describe('settings page', () => {
       installed: false,
       canInstall: true,
       isIos: false,
-      version: '0.3.0',
+      version: '0.4.0',
       online: true,
       offlineReady: true,
       swRegistered: true,
@@ -367,7 +367,7 @@ describe('settings page', () => {
     expect(html).toContain('Persistent storage granted');
     expect(html).toContain('2 KB used of 1 MB available');
     expect(html).toContain('data-action="install"');
-    expect(html).toContain('v0.3.0');
+    expect(html).toContain('v0.4.0');
   });
 
   it('shows validation and save failures visibly', () => {
@@ -381,7 +381,7 @@ describe('settings page', () => {
       installed: false,
       canInstall: false,
       isIos: true,
-      version: '0.3.0',
+      version: '0.4.0',
       online: false,
       offlineReady: false,
       swRegistered: false,
@@ -406,7 +406,6 @@ describe('settings page', () => {
 describe('placeholder and more pages', () => {
   it('renders an explicit placeholder for every remaining planned module', () => {
     for (const route of [
-      'activities',
       'students',
       'attendance',
       'finance',
@@ -423,6 +422,7 @@ describe('placeholder and more pages', () => {
     }
 
     expect(getModulePlaceholder('action-plan')).toBeNull();
+    expect(getModulePlaceholder('activities')).toBeNull();
     expect(getModulePlaceholder('settings')).toBeNull();
   });
 

@@ -3,6 +3,10 @@ import {
   type ActionPlanRepository,
 } from '../../data/action-plan-repository';
 import {
+  ActivityRepositoryError,
+  type ActivityRepository,
+} from '../../data/activity-repository';
+import {
   academicYearInputSchema,
   customDefinitionFieldsSchema,
   typeTargetsSchema,
@@ -14,13 +18,17 @@ import {
   type ActionPlan,
   type ActivityDefinition,
   type CustomDefinitionInput,
+  type DefinitionSource,
 } from '../../domain/action-plan';
+import { type Activity, type ActivitySession } from '../../domain/activity';
 import {
+  buildActivityContributions,
   buildPlanProgress,
   type PlanProgress,
 } from '../../domain/plan-progress';
 import { parseHoursInput } from '../../shared/duration';
 import { readFormField } from '../../shared/form';
+import type { ActivitiesView } from '../../features/activities/activities-page';
 import type {
   ActionPlanView,
   PlanStatusMessage,
@@ -54,6 +62,9 @@ function errorMessage(error: unknown): string {
   if (error instanceof ActionPlanRepositoryError) {
     return error.message;
   }
+  if (error instanceof ActivityRepositoryError) {
+    return error.message;
+  }
   return 'The change was not saved. IndexedDB may be unavailable or out of space, so nothing was changed.';
 }
 
@@ -66,7 +77,10 @@ export class ActionPlanController {
   private years: AcademicYear[] = [];
   private plans: ActionPlan[] = [];
   private definitions: ActivityDefinition[] = [];
+  private activities: Activity[] = [];
+  private sessions: ActivitySession[] = [];
   private selectedYearId: string | null = null;
+  private selectedActivityId: string | null = null;
 
   private loading = false;
   private loadError: string | null = null;
@@ -83,9 +97,15 @@ export class ActionPlanController {
   private addingCustom = false;
   private importText = '';
   private importOpen = false;
+  private creatingActivity = false;
+  private editingActivityId: string | null = null;
+  private confirmingDeleteActivityId: string | null = null;
+  private archivingActivityId: string | null = null;
+  private pendingDeleteSessionId: string | null = null;
 
   constructor(
     private readonly repository: ActionPlanRepository,
+    private readonly activityRepository: ActivityRepository,
     private readonly callbacks: ControllerCallbacks,
   ) {}
 
@@ -113,16 +133,89 @@ export class ActionPlanController {
     const definitions = this.definitions.filter(
       (definition) => definition.actionPlanId === plan.id,
     );
+    const activities = this.activities.filter(
+      (activity) => activity.actionPlanId === plan.id,
+    );
+    const sessions = this.sessions.filter((session) =>
+      activities.some((activity) => activity.id === session.activityId),
+    );
+    const progress = buildPlanProgress(
+      plan,
+      definitions,
+      buildActivityContributions(activities, sessions),
+    );
     return {
       year,
       plan,
       definitions,
-      progress: buildPlanProgress(plan, definitions),
+      progress,
     };
+  }
+
+  private contributionsForPlan(planId: string) {
+    const activities = this.activities.filter(
+      (activity) => activity.actionPlanId === planId,
+    );
+    const sessions = this.sessions.filter((session) =>
+      activities.some((activity) => activity.id === session.activityId),
+    );
+    return buildActivityContributions(activities, sessions);
   }
 
   hasYears(): boolean {
     return this.years.length > 0;
+  }
+
+  activitiesView(): ActivitiesView {
+    const selectedYear = this.selectedYear;
+    const selectedPlan = this.selectedPlan;
+    const planActivities = selectedPlan
+      ? this.activities.filter(
+          (activity) => activity.actionPlanId === selectedPlan.id,
+        )
+      : [];
+    const selectedActivityId =
+      this.selectedActivityId &&
+      planActivities.some((activity) => activity.id === this.selectedActivityId)
+        ? this.selectedActivityId
+        : null;
+    const selectedActivity =
+      (selectedActivityId
+        ? planActivities.find((activity) => activity.id === selectedActivityId) ?? null
+        : null) ??
+      planActivities.find((activity) => activity.parentActivityId === null) ??
+      planActivities[0] ??
+      null;
+    const planSessions = selectedPlan
+      ? this.sessions.filter((session) =>
+          planActivities.some((activity) => activity.id === session.activityId),
+        )
+      : [];
+    return {
+      years: this.years,
+      plans: this.plans,
+      definitions: this.selectedDefinitions,
+      activities: planActivities,
+      selectedYear,
+      selectedPlan,
+      selectedActivityId,
+      selectedActivity,
+      sessions: planSessions,
+      loading: this.loading,
+      loadError: this.loadError,
+      fieldErrors: this.fieldErrors,
+      status: this.status,
+      saving: this.saving,
+      creatingActivity: this.creatingActivity,
+      editingActivityId: this.editingActivityId,
+      confirmingDeleteActivityId: this.confirmingDeleteActivityId,
+      archivingActivityId: this.archivingActivityId,
+    };
+  }
+
+  selectActivity(activityId: string): void {
+    this.selectedActivityId = activityId;
+    this.emit();
   }
 
   view(): ActionPlanView {
@@ -138,7 +231,11 @@ export class ActionPlanController {
       selectedDefinitions,
       progress:
         selectedPlan && selectedYear
-          ? buildPlanProgress(selectedPlan, selectedDefinitions)
+          ? buildPlanProgress(
+              selectedPlan,
+              selectedDefinitions,
+              this.contributionsForPlan(selectedPlan.id),
+            )
           : null,
       loading: this.loading,
       loadError: this.loadError,
@@ -198,6 +295,15 @@ export class ActionPlanController {
       case 'import-prescribed':
         await this.importPrescribed(form);
         return;
+      case 'create-activity':
+        await this.createActivity(form);
+        return;
+      case 'edit-activity':
+        await this.updateActivity(form);
+        return;
+      case 'save-session':
+        await this.saveSession(form);
+        return;
       default:
         return;
     }
@@ -206,6 +312,7 @@ export class ActionPlanController {
   handleAction(action: string, dataset: DOMStringMap): void {
     const yearId = dataset.yearId ?? null;
     const definitionId = dataset.definitionId ?? null;
+    const activityId = dataset.activityId ?? null;
 
     switch (action) {
       case 'start-add-custom':
@@ -236,6 +343,59 @@ export class ActionPlanController {
         break;
       case 'confirm-delete-definition':
         if (definitionId) void this.deleteCustomDefinition(definitionId);
+        return;
+      case 'start-add-activity':
+        this.creatingActivity = true;
+        this.editingActivityId = null;
+        this.selectedActivityId = null;
+        this.clearMessages();
+        break;
+      case 'cancel-add-activity':
+        this.creatingActivity = false;
+        this.clearMessages();
+        break;
+      case 'start-edit-activity':
+        this.editingActivityId = activityId;
+        this.creatingActivity = false;
+        this.clearMessages();
+        break;
+      case 'cancel-edit-activity':
+        this.editingActivityId = null;
+        this.clearMessages();
+        break;
+      case 'start-archive-activity':
+        this.archivingActivityId = activityId;
+        this.clearMessages();
+        break;
+      case 'cancel-archive-activity':
+        this.archivingActivityId = null;
+        this.clearMessages();
+        break;
+      case 'confirm-archive-activity':
+        if (activityId) void this.archiveActivity(activityId);
+        return;
+      case 'start-delete-activity':
+        this.confirmingDeleteActivityId = activityId;
+        this.clearMessages();
+        break;
+      case 'cancel-delete-activity':
+        this.confirmingDeleteActivityId = null;
+        this.clearMessages();
+        break;
+      case 'confirm-delete-activity':
+        if (activityId) void this.deleteActivity(activityId);
+        return;
+      case 'start-delete-session':
+        this.pendingDeleteSessionId = dataset.sessionId ?? null;
+        this.clearMessages();
+        break;
+      case 'cancel-delete-session':
+        this.pendingDeleteSessionId = null;
+        this.clearMessages();
+        break;
+      case 'confirm-delete-session':
+        if (this.pendingDeleteSessionId) void this.deleteSession(this.pendingDeleteSessionId);
+        this.pendingDeleteSessionId = null;
         return;
       case 'start-edit-year':
         this.editingYearId = yearId;
@@ -293,14 +453,18 @@ export class ActionPlanController {
   }
 
   private async refreshData(preferredYearId?: string): Promise<void> {
-    const [years, plans, definitions] = await Promise.all([
+    const [years, plans, definitions, activities, sessions] = await Promise.all([
       this.repository.listAcademicYears(),
       this.repository.listActionPlans(),
       this.repository.listDefinitions(),
+      this.activityRepository.listActivities(),
+      this.activityRepository.listSessions(),
     ]);
     this.years = years;
     this.plans = plans;
     this.definitions = definitions;
+    this.activities = activities;
+    this.sessions = sessions;
 
     const preferred =
       preferredYearId ??
@@ -600,6 +764,279 @@ export class ActionPlanController {
     }
   }
 
+  private async createActivity(form: HTMLFormElement): Promise<void> {
+    const plan = this.selectedPlan;
+    if (!plan) {
+      this.status = {
+        tone: 'error',
+        message: 'Select a year with an action plan before recording activities.',
+      };
+      this.emit();
+      return;
+    }
+
+    const parentActivityId =
+      readFormField(form, 'parentActivityId').trim() || null;
+    const definitionId =
+      readFormField(form, 'definitionId').trim() || null;
+
+    const fields = customDefinitionFieldsSchema.safeParse({
+      name: readFormField(form, 'name'),
+      activityType: readFormField(form, 'activityType'),
+      description: readFormField(form, 'description'),
+    });
+    const fieldErrors: Record<string, string> = {};
+    if (!fields.success) {
+      Object.assign(fieldErrors, fieldErrorsFrom(fields.error.issues));
+    }
+
+    let targetMinutes: number | null = null;
+    const targetText = readFormField(form, 'targetHours').trim();
+    if (targetText) {
+      targetMinutes = parseHoursInput(targetText);
+      if (targetMinutes === null) {
+        fieldErrors.targetHours =
+          'Enter a non-negative decimal number of hours with up to two decimals, or leave blank.';
+      }
+    }
+
+    let source: DefinitionSource = 'custom';
+    let prescribedKey: string | null = null;
+    let resolvedDefinitionId = definitionId;
+    if (definitionId) {
+      const definition = this.selectedDefinitions.find(
+        (item) => item.id === definitionId,
+      );
+      if (definition) {
+        source = definition.source;
+        prescribedKey = definition.prescribedKey;
+        resolvedDefinitionId = definition.id;
+        targetMinutes = definition.targetMinutes;
+      }
+    }
+
+    if (!fields.success || Object.keys(fieldErrors).length > 0) {
+      this.fieldErrors = fieldErrors;
+      this.status = {
+        tone: 'error',
+        message: 'Check the highlighted activity fields and try again.',
+      };
+      this.emit();
+      return;
+    }
+
+    this.beginSave();
+    this.emit();
+    try {
+      const created = await this.activityRepository.createActivity({
+        actionPlanId: plan.id,
+        parentActivityId,
+        definitionId: resolvedDefinitionId,
+        source,
+        prescribedKey,
+        activityType: fields.data.activityType,
+        name: fields.data.name,
+        description: fields.data.description,
+        targetMinutes,
+      });
+      this.creatingActivity = false;
+      this.editingActivityId = null;
+      this.selectedActivityId = created.id;
+      await this.refreshData(plan.academicYearId);
+      this.status = {
+        tone: 'success',
+        message: parentActivityId ? 'Subactivity recorded.' : 'Activity recorded.',
+      };
+    } catch (error) {
+      this.status = { tone: 'error', message: errorMessage(error) };
+    } finally {
+      this.saving = false;
+      this.emit();
+    }
+  }
+
+  private async updateActivity(form: HTMLFormElement): Promise<void> {
+    const activityId = form.dataset.activityId ?? '';
+    const existing = this.activities.find(
+      (activity) => activity.id === activityId,
+    );
+    const plan = this.selectedPlan;
+    if (!existing || !plan) {
+      this.status = {
+        tone: 'error',
+        message: 'Select an activity before saving it.',
+      };
+      this.emit();
+      return;
+    }
+
+    const parentActivityId =
+      readFormField(form, 'parentActivityId').trim() || null;
+    const definitionId =
+      readFormField(form, 'definitionId').trim() || null;
+
+    const fields = customDefinitionFieldsSchema.safeParse({
+      name: readFormField(form, 'name'),
+      activityType: readFormField(form, 'activityType'),
+      description: readFormField(form, 'description'),
+    });
+    const fieldErrors: Record<string, string> = {};
+    if (!fields.success) {
+      Object.assign(fieldErrors, fieldErrorsFrom(fields.error.issues));
+    }
+
+    let targetMinutes: number | null = null;
+    const targetText = readFormField(form, 'targetHours').trim();
+    if (targetText) {
+      targetMinutes = parseHoursInput(targetText);
+      if (targetMinutes === null) {
+        fieldErrors.targetHours =
+          'Enter a non-negative decimal number of hours with up to two decimals, or leave blank.';
+      }
+    }
+
+    let source: DefinitionSource = existing.source;
+    let prescribedKey: string | null = existing.prescribedKey;
+    let resolvedDefinitionId = definitionId;
+    if (definitionId) {
+      const definition = this.selectedDefinitions.find(
+        (item) => item.id === definitionId,
+      );
+      if (definition) {
+        source = definition.source;
+        prescribedKey = definition.prescribedKey;
+        resolvedDefinitionId = definition.id;
+        targetMinutes = definition.targetMinutes;
+      }
+    }
+
+    if (!fields.success || Object.keys(fieldErrors).length > 0) {
+      this.fieldErrors = fieldErrors;
+      this.status = {
+        tone: 'error',
+        message: 'Check the highlighted activity fields and try again.',
+      };
+      this.emit();
+      return;
+    }
+
+    this.beginSave();
+    this.emit();
+    try {
+      const updated = await this.activityRepository.updateActivity(activityId, {
+        actionPlanId: plan.id,
+        parentActivityId,
+        definitionId: resolvedDefinitionId,
+        source,
+        prescribedKey,
+        activityType: fields.data.activityType,
+        name: fields.data.name,
+        description: fields.data.description,
+        targetMinutes,
+      });
+      this.editingActivityId = null;
+      this.fieldErrors = {};
+      await this.refreshData(plan.academicYearId);
+      this.status = { tone: 'success', message: 'Activity saved.' };
+      if (updated.id) this.selectedActivityId = updated.id;
+    } catch (error) {
+      this.status = { tone: 'error', message: errorMessage(error) };
+    } finally {
+      this.saving = false;
+      this.emit();
+    }
+  }
+
+  private async saveSession(form: HTMLFormElement): Promise<void> {
+    const activityId = form.dataset.activityId ?? this.selectedActivityId ?? '';
+    const sessionId = form.dataset.sessionId ?? null;
+    const activity = this.activities.find((item) => item.id === activityId) ?? null;
+    if (!activity) {
+      this.status = {
+        tone: 'error',
+        message: 'Select an activity before recording a session.',
+      };
+      this.emit();
+      return;
+    }
+
+    const date = readFormField(form, 'sessionDate');
+    const hoursText = readFormField(form, 'sessionHours').trim();
+    const minutes = hoursText ? parseHoursInput(hoursText) : null;
+    if (!date || minutes === null) {
+      this.fieldErrors = {
+        sessionDate: 'Pick a session date.',
+        sessionHours: 'Enter a session duration in hours.',
+      };
+      this.status = {
+        tone: 'error',
+        message: 'Check the highlighted session fields and try again.',
+      };
+      this.emit();
+      return;
+    }
+
+    this.beginSave();
+    this.emit();
+    try {
+      if (sessionId) {
+        await this.activityRepository.updateSession(sessionId, { date, minutes });
+      } else {
+        await this.activityRepository.createSession({
+          activityId: activity.id,
+          date,
+          minutes,
+        });
+      }
+      this.sessions = await this.activityRepository.listSessions(activity.id);
+      this.status = { tone: 'success', message: 'Session saved.' };
+    } catch (error) {
+      this.status = { tone: 'error', message: errorMessage(error) };
+    } finally {
+      this.saving = false;
+      this.emit();
+    }
+  }
+
+  private async archiveActivity(activityId: string): Promise<void> {
+    this.beginSave();
+    this.emit();
+    try {
+      await this.activityRepository.archiveActivity(activityId);
+      this.archivingActivityId = null;
+      await this.refreshData();
+      this.status = {
+        tone: 'success',
+        message: 'Activity archived. It no longer contributes to plan hours.',
+      };
+    } catch (error) {
+      this.status = { tone: 'error', message: errorMessage(error) };
+    } finally {
+      this.saving = false;
+      this.emit();
+    }
+  }
+
+  private async deleteActivity(activityId: string): Promise<void> {
+    this.beginSave();
+    this.emit();
+    try {
+      await this.activityRepository.deleteActivity(activityId);
+      this.confirmingDeleteActivityId = null;
+      this.selectedActivityId = null;
+      await this.refreshData();
+      this.status = {
+        tone: 'success',
+        message: 'Activity and its linked sessions were deleted.',
+      };
+    } catch (error) {
+      this.status = { tone: 'error', message: errorMessage(error) };
+    } finally {
+      this.saving = false;
+      this.emit();
+    }
+  }
+
   private async importPrescribed(form: HTMLFormElement): Promise<void> {
     const plan = this.selectedPlan;
     if (!plan) {
@@ -674,6 +1111,38 @@ export class ActionPlanController {
     this.confirmingDeleteDefinitionId = null;
     this.addingCustom = false;
     this.importOpen = false;
+    this.creatingActivity = false;
+    this.editingActivityId = null;
+    this.confirmingDeleteActivityId = null;
+    this.archivingActivityId = null;
+    this.selectedActivityId = null;
+    this.pendingDeleteSessionId = null;
+  }
+
+  private async deleteSession(sessionId: string): Promise<void> {
+    const session = this.sessions.find((item) => item.id === sessionId) ?? null;
+    const activityId = session?.activityId ?? this.selectedActivityId ?? '';
+    const activity = this.activities.find((item) => item.id === activityId) ?? null;
+    if (!activity) {
+      this.status = {
+        tone: 'error',
+        message: 'Select an activity before deleting a session.',
+      };
+      this.emit();
+      return;
+    }
+    this.beginSave();
+    this.emit();
+    try {
+      await this.activityRepository.deleteSession(sessionId);
+      this.sessions = await this.activityRepository.listSessions(activity.id);
+      this.status = { tone: 'success', message: 'Session deleted.' };
+    } catch (error) {
+      this.status = { tone: 'error', message: errorMessage(error) };
+    } finally {
+      this.saving = false;
+      this.emit();
+    }
   }
 
   private emit(): void {
