@@ -22,6 +22,7 @@ import {
 import { emptyStudentImportMapping } from '../src/domain/student-import';
 import type { Student, StudentEnrollment } from '../src/domain/student';
 import type { Meeting } from '../src/domain/attendance';
+import { emptyFinancialFilters } from '../src/domain/finance';
 import {
   renderActionPlan,
   type ActionPlanView,
@@ -31,9 +32,11 @@ import {
   type AttendanceView,
 } from '../src/features/attendance/attendance-page';
 import { renderDashboard } from '../src/features/dashboard/dashboard-page';
+import {
+  renderFinance,
+  type FinanceView,
+} from '../src/features/finance/finance-page';
 import { renderMore } from '../src/features/more/more-page';
-import { getModulePlaceholder } from '../src/features/placeholders/module-placeholders';
-import { renderPlaceholder } from '../src/features/placeholders/placeholder-page';
 import {
   renderReports,
   type ReportsView,
@@ -189,7 +192,7 @@ describe('dashboard page', () => {
     expect(html).toContain('Government Higher Secondary School');
     expect(html).toContain('Unit 42');
     expect(html).toContain('Ready');
-    expect(html).toContain('Planned modules');
+    expect(html).toContain('Every module is available');
     expect(html).toContain('data-route="action-plan"');
     expect(html).toContain('data-route="finance"');
     expect(html).toContain('data-route="reports"');
@@ -529,6 +532,7 @@ describe('attendance page', () => {
     description: '',
     status: 'active',
     targetMinutes: null,
+    fundingCategory: null,
     sortOrder: 1,
     createdAt: '2026-12-07T10:00:00.000Z',
     updatedAt: '2026-12-07T10:00:00.000Z',
@@ -645,6 +649,7 @@ describe('reports page', () => {
     description: '',
     status: 'active',
     targetMinutes: null,
+    fundingCategory: null,
     sortOrder: 1,
     createdAt: '2026-12-07T10:00:00.000Z',
     updatedAt: '2026-12-07T10:00:00.000Z',
@@ -779,27 +784,7 @@ describe('reports page', () => {
   });
 });
 
-describe('placeholder and more pages', () => {
-  it('renders an explicit placeholder for every remaining planned module', () => {
-    for (const route of ['finance'] as const) {
-      const module = getModulePlaceholder(route);
-      expect(module).not.toBeNull();
-      const html = renderPlaceholder(module!);
-      expect(html).toContain(`Planned for ${module!.milestone}`);
-      expect(html).toContain(module!.title);
-      expect(html).toContain(`Planned · ${module!.milestone}`);
-      expect(html).toContain('data-route="dashboard"');
-      expect(html).not.toContain('demo student');
-    }
-
-    expect(getModulePlaceholder('action-plan')).toBeNull();
-    expect(getModulePlaceholder('activities')).toBeNull();
-    expect(getModulePlaceholder('students')).toBeNull();
-    expect(getModulePlaceholder('attendance')).toBeNull();
-    expect(getModulePlaceholder('reports')).toBeNull();
-    expect(getModulePlaceholder('settings')).toBeNull();
-  });
-
+describe('more page', () => {
   it('lists secondary destinations behind More', () => {
     const html = renderMore({ links: SECONDARY_NAV });
     expect(html).toContain('data-route="attendance"');
@@ -807,5 +792,80 @@ describe('placeholder and more pages', () => {
     expect(html).toContain('data-route="reports"');
     expect(html).toContain('data-route="settings"');
     expect(html).toContain('One device is the system of record');
+  });
+});
+
+describe('finance page', () => {
+  const baseView: FinanceView = {
+    years: [year],
+    selectedYear: year,
+    plan,
+    activities: [],
+    mainActivities: [],
+    expenseCategories: [],
+    activeExpenseCategories: [],
+    transactions: [],
+    filters: emptyFinancialFilters(),
+    appliedFilters: [],
+    statement: {
+      rows: [],
+      totals: {
+        incomingPaise: 0,
+        outgoingPaise: 0,
+        netFlowPaise: 0,
+        entryCount: 0,
+      },
+      byCategory: [],
+    },
+    tab: 'statement',
+    fundraiserReport: null,
+    fundraiserActivityOptions: [],
+    selectedFundraiserActivityId: null,
+    loading: false,
+    loadError: null,
+    saving: false,
+    fieldErrors: {},
+    status: null,
+    creatingTransaction: false,
+    correctingTransactionId: null,
+    creatingExpenseCategory: false,
+    editingExpenseCategoryId: null,
+  };
+
+  it('shows incoming, outgoing and net recorded flow without calling it a bank balance', () => {
+    const html = renderFinance({
+      ...baseView,
+      statement: {
+        rows: [],
+        totals: {
+          incomingPaise: 500_000,
+          outgoingPaise: 12_345,
+          netFlowPaise: 487_655,
+          entryCount: 2,
+        },
+        byCategory: [
+          {
+            category: 'general',
+            incomingPaise: 500_000,
+            outgoingPaise: 12_345,
+            entryCount: 2,
+          },
+        ],
+      },
+    });
+
+    expect(html).toContain('₹5,000.00');
+    expect(html).toContain('₹123.45');
+    expect(html).toContain('₹4,876.55');
+    expect(html).toContain('net recorded flow');
+    expect(html).toContain('not a bank balance');
+    expect(html).toContain('No transactions match these filters');
+    expect(html).not.toContain('demo student');
+  });
+
+  it('renders the fundraiser tab with honest empty state', () => {
+    const html = renderFinance({ ...baseView, tab: 'fundraisers' });
+    expect(html).toContain('Fundraiser report');
+    expect(html).toContain('No main event exists for this academic year yet');
   });
 });

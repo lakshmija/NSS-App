@@ -1,10 +1,11 @@
 # Architecture - NSS Officer Desk
 
-Status: **M5 implemented (`0.6.0`).** The app foundation, Dexie/IndexedDB data
+Status: **M6 implemented (`0.7.0`).** The app foundation, Dexie/IndexedDB data
 layer, editable unit profile, academic years, annual action plans, prescribed and
 custom plan definitions, recorded activities and sessions, students, enrolments,
-attendance, meetings and student-hour/attendance reports exist. Finance and
-PDF/Excel exports are still placeholders.
+attendance, meetings, student-hour/attendance reports, the incoming/outgoing
+finance ledger, event funding categories and fundraiser records exist. PDF/Excel
+exports remain a placeholder.
 
 ## 1. Goals and constraints
 
@@ -33,7 +34,7 @@ The repository already contains a working, verified PWA scaffold:
 | Routing | Dependency-free hash router (`#/...`) |
 | PWA | `vite-plugin-pwa` 2 + Workbox `generateSW` |
 | Tests | Vitest (node) + `fake-indexeddb`; Playwright with installed Chrome |
-| Persistence | Dexie 4 + IndexedDB, schema v5; unit profile, academic years, action plans, activity definitions, recorded activities, activity sessions, students, enrolments, subactivity attendance, meetings and meeting attendance |
+| Persistence | Dexie 4 + IndexedDB, schema v6; unit profile, academic years, action plans, activity definitions, recorded activities, activity sessions, students, enrolments, subactivity attendance, meetings, meeting attendance, expense categories, financial transactions and fundraiser details |
 | Validation | Zod at settings/student/meeting form and IndexedDB-row boundaries |
 
 ### Decision: keep the Lit scaffold
@@ -105,8 +106,10 @@ Rules:
   `meta` (schema metadata). M2 added schema v3 with `academicYears`, `actionPlans`
   and `activityDefinitions`. M3 added schema v4 with `activities` and
   `activitySessions`. M4 added schema v5 with `students`, `studentEnrollments`,
-  `activityAttendance`, `meetings` and `meetingAttendance`. Every upgrade path is
-  tested with fixture data, most recently v4 -> v5.
+  `activityAttendance`, `meetings` and `meetingAttendance`. M6 added schema v6 with
+  `expenseCategories`, `financialTransactions`, `fundraiserDetails` and a
+  per-main-activity `fundingCategory`. Every upgrade path is tested with fixture
+  data, most recently v5 -> v6.
 - Tables are typed; repositories expose intention-revealing operations rather
   than raw table access from components.
 - All multi-record writes (plan copy, prescribed import, attendance save, import
@@ -121,10 +124,9 @@ Rules:
 The final schema follows `docs/DOMAIN_MODEL.md`. M1 implements `settings` and
 `meta`; M2 implements `academicYears`, `actionPlans` and `activityDefinitions`;
 M3 implements `activities` and `activitySessions`; M4 implements `students`,
-`studentEnrollments`, `activityAttendance`, `meetings` and `meetingAttendance`.
-Planned tables:
-
-`expenseCategories`, `financialTransactions`, `fundraiserDetails`.
+`studentEnrollments`, `activityAttendance`, `meetings` and `meetingAttendance`;
+M6 implements `expenseCategories`, `financialTransactions`,
+`fundraiserDetails` and the activity `fundingCategory` column.
 
 Add indexes for the queries the UI actually needs, for example:
 
@@ -181,9 +183,8 @@ Examples:
 - `definitionProgress(definition)`
 - `studentActivityMinutes(student, year)`
 - `studentMeetingMinutes(student, year)`
-- `fundingSummary(year, filters)`
-- `expenseSummary(year, filters)`
-- `fundraiserSummary(mainActivityId)`
+- `buildFinancialStatement({ transactions, activities, filters })`
+- `buildFundraiserReport({ mainActivity, activities, sessions, attendance, transactions, detail })`
 
 No component may contain its own total logic or a hard-coded dashboard number.
 Report filters are passed explicitly to the shared functions, and the applied
@@ -258,7 +259,8 @@ deploy, host, publish or configure any external service without approval.
 
 - Reports are built from domain projections, not from UI state or ad-hoc queries.
   M5 implements this with `src/domain/student-hours.ts` and the Reports
-  controller; the page renders only the returned projections.
+  controller; M6 adds `src/domain/finance.ts` with the Finance controller. The
+  page renders only the returned projections.
 - PDF and Excel exports consume the same projections as the on-screen report.
 - Report headers include configurable school name, NSS unit number, Programme
   Officer name and academic year. PDFs include signature and school-seal spaces.

@@ -5,16 +5,17 @@ A local-first, offline-first progressive web app for one National Service Scheme
 activities, students, attendance, hours, funds, expenses and auditable reports on
 a phone.
 
-> **Status: M5 student-hour calculations and registers complete (`0.6.0`).**
+> **Status: M6 finance ledger and fundraiser records complete (`0.7.0`).**
 > The app now has typed IndexedDB/Dexie storage, an editable unit profile,
 > academic years, annual action plans with prescribed and custom definitions,
 > targets and dashboard progress, a recorded activity register with two-level
 > subactivities and dated sessions, stable student identities with year-specific
 > enrolments, validated Excel/CSV import, subactivity-session attendance, a
-> separate regular-meeting register, and student-wise activity, session and
-> meeting attendance reports with filters. It does **not** yet manage finance or
-> PDF/Excel exports. Do not treat the remaining placeholder screens as finished
-> features.
+> separate regular-meeting register, student-wise activity, session and meeting
+> attendance reports with filters, an incoming/outgoing finance ledger with
+> audit-safe corrections, event funding categories, editable expense categories
+> and optional fundraiser records. It does **not** yet provide PDF/Excel exports.
+> Do not treat the remaining placeholder screens as finished features.
 
 ## What the finished app will do
 
@@ -39,7 +40,7 @@ Milestones: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 Decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md).
 Agent instructions: [`AGENTS.md`](AGENTS.md).
 
-## Current implementation (through M5)
+## Current implementation (through M6)
 
 | Concern | Choice |
 | --- | --- |
@@ -48,7 +49,7 @@ Agent instructions: [`AGENTS.md`](AGENTS.md).
 | UI | Lit 3 + `@material/web` 2.5 (Material 3) |
 | Routing | Dependency-free hash router (`#/...`) |
 | PWA | `vite-plugin-pwa` + Workbox full-shell precache |
-| Persistence | Dexie 4 + IndexedDB, schema version 5 |
+| Persistence | Dexie 4 + IndexedDB, schema version 6 |
 | Validation | Zod at form and IndexedDB-row boundaries |
 | Unit tests | Vitest + `fake-indexeddb` for Dexie/migration tests |
 | Browser test | Playwright (installed Chrome) for shell, navigation, persistence and offline reopen |
@@ -63,8 +64,8 @@ Implemented in M1:
 - Editable unit profile: school name, NSS unit number, Programme Officer name and
   an optional report-header note. Saves are reported only after the IndexedDB
   transaction commits.
-- Navigation placeholders for every module that is still planned. Primary
-  destinations are on the bottom navigation; the rest sit behind **More**.
+- Navigation destinations for every module. Primary destinations are on the
+  bottom navigation; the rest sit behind **More**.
 - Persistent-storage request, quota display and honest denial/unsupported states.
 - Visible online/offline shell status, service-worker update prompt and install
   guidance.
@@ -148,6 +149,31 @@ Implemented in M2:
   (`buildMeetingContributions`), and the dashboard keeps session and meeting
   subtotals visible.
 - No Dexie schema change is required for M5.
+
+## Implemented in M6:
+
+- Incoming and outgoing financial transactions stored as positive integer paise;
+  zero and negative transaction amounts are rejected. No opening, running or
+  authoritative bank balance is stored or displayed.
+- Fixed funding categories (General, Camp, Sponsored, Fundraised) with one
+  category per main event; subactivities inherit it and cannot conflict.
+- Seeded editable expense categories (Refreshment, Transportation, Preparation)
+  with stable ids, rename and deactivate support.
+- Required date, direction, amount and funding category; expense category for
+  outgoing entries. Description, reference, counterparty, payment mode, notes and
+  event link remain optional.
+- Posted rows are never silently edited or deleted. Corrections post a reversal and
+  a replacement with a reason, correction date and reference, retaining the
+  original for audit.
+- Financial statement with incoming, outgoing, funding-category totals and
+  itemized entries. The difference is labelled net recorded flow, never a bank
+  balance.
+- Optional per-main-event fundraiser details and a dedicated fundraiser report
+  whose income comes only from linked ledger rows, never from a free-text
+  collection note.
+- Dexie schema v6 with a tested v5 -> v6 migration that adds the finance tables,
+  seeds expense categories and assigns existing activities a null funding
+  category.
 
 ## Requirements
 
@@ -293,9 +319,9 @@ docs/                      # product, domain, architecture, roadmap, ADRs
 
 ## Next milestone
 
-M5 is complete. The next milestone is **M6 - Finance, fund categories and
-fundraiser details** on `feature/m6-finance`.
+M6 is complete. The next milestone is **M7 - PDF/Excel exports and custom report
+output** on `feature/m7-exports`.
 
 Versioning follows semantic versioning. M1 is `0.2.0`, M2 is `0.3.0`, M3 is
-`0.4.0`, M4 is `0.5.0`, M5 is `0.6.0`, and `1.0.0` is reserved for the M8 release
-after phone installation is verified.
+`0.4.0`, M4 is `0.5.0`, M5 is `0.6.0`, M6 is `0.7.0`, and `1.0.0` is reserved for
+the M8 release after phone installation is verified.

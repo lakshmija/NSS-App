@@ -355,7 +355,7 @@ describe('schema v4 -> v5 migration', () => {
 
     const db = createDatabase(name);
     openDatabases.push(db);
-    expect(db.verno).toBe(5);
+    expect(db.verno).toBe(6);
     expect(await db.academicYears.count()).toBe(1);
     expect(await db.students.count()).toBe(0);
     expect(await db.studentEnrollments.count()).toBe(0);
@@ -363,7 +363,7 @@ describe('schema v4 -> v5 migration', () => {
     expect(await db.meetings.count()).toBe(0);
     expect(await db.meetingAttendance.count()).toBe(0);
     await expect(db.meta.get('schemaVersion')).resolves.toMatchObject({
-      value: '5',
+      value: '6',
     });
   });
 });

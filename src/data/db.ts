@@ -17,11 +17,18 @@ import type {
   Meeting,
   MeetingAttendance,
 } from '../domain/attendance';
+import {
+  SEEDED_EXPENSE_CATEGORIES,
+  normalizeExpenseCategoryName,
+  type ExpenseCategory,
+  type FinancialTransaction,
+  type FundraiserDetail,
+} from '../domain/finance';
 import type { Student, StudentEnrollment } from '../domain/student';
 import type { UnitProfile } from '../domain/settings';
 
 export const DATABASE_NAME = 'nss-officer-desk';
-export const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_SCHEMA_VERSION = 6;
 
 export interface MetaRow {
   key: string;
@@ -42,6 +49,9 @@ export class NssDatabase extends Dexie {
   declare activityAttendance: Table<ActivityAttendance, string>;
   declare meetings: Table<Meeting, string>;
   declare meetingAttendance: Table<MeetingAttendance, string>;
+  declare expenseCategories: Table<ExpenseCategory, string>;
+  declare financialTransactions: Table<FinancialTransaction, string>;
+  declare fundraiserDetails: Table<FundraiserDetail, string>;
 
   constructor(name: string = DATABASE_NAME) {
     super(name);
@@ -136,12 +146,86 @@ export class NssDatabase extends Dexie {
         });
       });
 
+    // v6 - finance ledger, editable expense categories, fundraiser details and
+    // one funding classification per main event. Existing activities gain an
+    // explicit null funding category, and the seeded expense categories are
+    // inserted without overwriting anything already stored.
+    this.version(6)
+      .stores({
+        settings: 'id, updatedAt',
+        meta: 'key',
+        academicYears: 'id, status, startDate, endDate, label',
+        actionPlans: 'id, &academicYearId, copiedFromPlanId',
+        activityDefinitions:
+          'id, actionPlanId, activityType, source, prescribedKey, [actionPlanId+prescribedKey], sortOrder',
+        activities:
+          'id, actionPlanId, [actionPlanId+parentActivityId], parentActivityId, definitionId, activityType, status, source, prescribedKey, fundingCategory, sortOrder',
+        activitySessions: 'id, activityId, date',
+        students: 'id, &normalizedEnrollmentNumber, name, createdAt',
+        studentEnrollments:
+          'id, studentId, academicYearId, &[studentId+academicYearId], [academicYearId+status], batchLabel, status',
+        activityAttendance:
+          'id, sessionId, studentId, &[sessionId+studentId], status',
+        meetings: 'id, academicYearId, date, linkedActivityId, linkedSessionId',
+        meetingAttendance:
+          'id, meetingId, studentId, &[meetingId+studentId], status',
+        expenseCategories: 'id, &normalizedName, active',
+        financialTransactions:
+          'id, academicYearId, transactionDate, direction, fundingCategory, activityId, kind, reversesTransactionId, replacementForTransactionId, [academicYearId+transactionDate]',
+        fundraiserDetails: 'id, &mainActivityId',
+      })
+      .upgrade(async (transaction) => {
+        const now = new Date().toISOString();
+        await transaction
+          .table<Activity>('activities')
+          .toCollection()
+          .modify((activity) => {
+            activity.fundingCategory = activity.fundingCategory ?? null;
+          });
+
+        const expenseTable = transaction.table<ExpenseCategory>(
+          'expenseCategories',
+        );
+        for (const seed of SEEDED_EXPENSE_CATEGORIES) {
+          const existing = await expenseTable.get(seed.id);
+          if (existing !== undefined) continue;
+          await expenseTable.put({
+            id: seed.id,
+            name: seed.name,
+            normalizedName: normalizeExpenseCategoryName(seed.name),
+            active: true,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+
+        await transaction.table<MetaRow>('meta').put({
+          key: 'schemaVersion',
+          value: '6',
+          updatedAt: now,
+        });
+      });
+
     this.on('populate', (transaction) => {
+      const now = new Date().toISOString();
       void transaction.table<MetaRow>('meta').put({
         key: 'schemaVersion',
         value: String(CURRENT_SCHEMA_VERSION),
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
       });
+      const expenseTable = transaction.table<ExpenseCategory>(
+        'expenseCategories',
+      );
+      for (const seed of SEEDED_EXPENSE_CATEGORIES) {
+        void expenseTable.put({
+          id: seed.id,
+          name: seed.name,
+          normalizedName: normalizeExpenseCategoryName(seed.name),
+          active: true,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
     });
   }
 }

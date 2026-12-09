@@ -78,6 +78,7 @@ describe('activity domain helpers', () => {
       description: '',
       status: 'active',
       targetMinutes: 120,
+      fundingCategory: null,
       sortOrder: 1,
       createdAt: '2026-12-07T10:00:00.000Z',
       updatedAt: '2026-12-07T10:00:00.000Z',
@@ -166,6 +167,7 @@ describe('activity domain helpers', () => {
       description: '',
       status: 'archived',
       targetMinutes: null,
+      fundingCategory: null,
       sortOrder: 1,
       createdAt: '2026-12-07T10:00:00.000Z',
       updatedAt: '2026-12-07T10:00:00.000Z',
@@ -422,7 +424,7 @@ describe('schema v3 -> v4 migration', () => {
       newId: nextActivityId,
     });
 
-    expect(db.verno).toBe(5);
+    expect(db.verno).toBe(6);
     expect(await db.academicYears.count()).toBe(1);
     expect(await db.actionPlans.count()).toBe(1);
     expect(await db.activityDefinitions.count()).toBe(0);
@@ -431,7 +433,7 @@ describe('schema v3 -> v4 migration', () => {
     expect(await db.activitySessions.count()).toBe(0);
     await expect(db.meta.get('schemaVersion')).resolves.toMatchObject({
       key: 'schemaVersion',
-      value: '5',
+      value: '6',
     });
 
     // Recorded activities created after the upgrade are preserved and readable.

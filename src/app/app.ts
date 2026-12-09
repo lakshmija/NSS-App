@@ -11,6 +11,10 @@ import {
   type AttendanceRepository,
 } from '../data/attendance-repository';
 import {
+  createFinanceRepository,
+  type FinanceRepository,
+} from '../data/finance-repository';
+import {
   createStudentRepository,
   type StudentRepository,
 } from '../data/student-repository';
@@ -31,9 +35,9 @@ import { renderActivities } from '../features/activities/activities-page';
 import { AttendanceController } from '../features/attendance/attendance-controller';
 import { renderAttendance } from '../features/attendance/attendance-page';
 import { renderDashboard } from '../features/dashboard/dashboard-page';
+import { FinanceController } from '../features/finance/finance-controller';
+import { renderFinance } from '../features/finance/finance-page';
 import { renderMore } from '../features/more/more-page';
-import { getModulePlaceholder } from '../features/placeholders/module-placeholders';
-import { renderPlaceholder } from '../features/placeholders/placeholder-page';
 import { ReportsController } from '../features/reports/reports-controller';
 import { renderReports } from '../features/reports/reports-page';
 import { StudentsController } from '../features/students/students-controller';
@@ -111,10 +115,12 @@ export class NssApp extends HTMLElement {
   private readonly activityRepository: ActivityRepository;
   private readonly studentRepository: StudentRepository;
   private readonly attendanceRepository: AttendanceRepository;
+  private readonly financeRepository: FinanceRepository;
   private readonly actionPlan: ActionPlanController;
   private readonly students: StudentsController;
   private readonly attendance: AttendanceController;
   private readonly reports: ReportsController;
+  private readonly finance: FinanceController;
 
   private route: RouteId;
   private themeMode: ThemeMode;
@@ -148,6 +154,7 @@ export class NssApp extends HTMLElement {
     this.activityRepository = createActivityRepository(this.db);
     this.studentRepository = createStudentRepository(this.db);
     this.attendanceRepository = createAttendanceRepository(this.db);
+    this.financeRepository = createFinanceRepository(this.db);
     this.actionPlan = new ActionPlanController(this.actionPlanRepository, this.activityRepository, this.attendanceRepository, {
       onChange: () => this.renderRoute(),
     });
@@ -168,6 +175,13 @@ export class NssApp extends HTMLElement {
       this.activityRepository,
       this.studentRepository,
       this.attendanceRepository,
+      { onChange: () => this.renderRoute() },
+    );
+    this.finance = new FinanceController(
+      this.actionPlanRepository,
+      this.activityRepository,
+      this.attendanceRepository,
+      this.financeRepository,
       { onChange: () => this.renderRoute() },
     );
 
@@ -226,6 +240,7 @@ export class NssApp extends HTMLElement {
     void this.students.load();
     void this.attendance.load();
     void this.reports.load();
+    void this.finance.load();
     void this.refreshStorageStatus(true);
   }
 
@@ -345,6 +360,9 @@ export class NssApp extends HTMLElement {
       case 'attendance':
         main.innerHTML = renderAttendance(this.attendance.view());
         break;
+      case 'finance':
+        main.innerHTML = renderFinance(this.finance.view());
+        break;
       case 'reports':
         main.innerHTML = renderReports(this.reports.view());
         break;
@@ -370,12 +388,8 @@ export class NssApp extends HTMLElement {
       case 'more':
         main.innerHTML = renderMore({ links: SECONDARY_NAV });
         break;
-      default: {
-        const module = getModulePlaceholder(this.route);
-        main.innerHTML = module
-          ? renderPlaceholder(module)
-          : `<div class="page"><p>Page not found.</p></div>`;
-      }
+      default:
+        main.innerHTML = `<div class="page"><p>Page not found.</p></div>`;
     }
 
     this.updateChrome();
@@ -459,6 +473,7 @@ export class NssApp extends HTMLElement {
     this.renderRoute();
     if (next === 'students') void this.students.load();
     if (next === 'attendance') void this.attendance.load();
+    if (next === 'finance') void this.finance.load();
     if (next === 'reports') void this.reports.load();
     window.scrollTo(0, 0);
     this.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true });
@@ -582,6 +597,16 @@ export class NssApp extends HTMLElement {
       return;
     }
 
+    const financeActionEl = target.closest<HTMLElement>(
+      '[data-finance-action]',
+    );
+    const financeAction = financeActionEl?.dataset.financeAction;
+    if (financeAction) {
+      event.preventDefault();
+      this.finance.handleAction(financeAction, financeActionEl.dataset);
+      return;
+    }
+
     const routeEl = target.closest<HTMLElement>('[data-route]');
     const route = routeEl?.dataset.route;
     if (isRouteId(route)) {
@@ -635,6 +660,47 @@ export class NssApp extends HTMLElement {
     const reportsYear = target.closest<HTMLSelectElement>('#reports-year-select');
     if (reportsYear) {
       this.reports.selectYear(reportsYear.value);
+      return;
+    }
+
+    const financeYear = target.closest<HTMLSelectElement>('#finance-year-select');
+    if (financeYear) {
+      this.finance.selectYear(financeYear.value);
+      return;
+    }
+
+    const financeFilter = target.closest<HTMLElement>('[data-finance-filter]');
+    const financeFilterKey = financeFilter?.dataset.financeFilter;
+    if (
+      financeFilterKey &&
+      (financeFilter instanceof HTMLSelectElement ||
+        financeFilter instanceof HTMLInputElement)
+    ) {
+      this.finance.setFilter(
+        financeFilterKey as
+          | 'fromDate'
+          | 'toDate'
+          | 'fundingCategory'
+          | 'activityId',
+        financeFilter.value,
+      );
+      return;
+    }
+
+    const financeFunding = target.closest<HTMLSelectElement>(
+      '[data-finance-funding-category]',
+    );
+    if (financeFunding) {
+      const activityId = financeFunding.dataset.activityId ?? '';
+      void this.finance.setFundingCategory(activityId, financeFunding.value);
+      return;
+    }
+
+    const fundraiserActivity = target.closest<HTMLSelectElement>(
+      '#finance-fundraiser-activity',
+    );
+    if (fundraiserActivity) {
+      this.finance.selectFundraiserActivity(fundraiserActivity.value);
       return;
     }
 
@@ -715,6 +781,13 @@ export class NssApp extends HTMLElement {
     if (attendanceForm) {
       event.preventDefault();
       void this.attendance.submit(attendanceForm, form);
+      return;
+    }
+
+    const financeForm = form.dataset.financeForm;
+    if (financeForm) {
+      event.preventDefault();
+      void this.finance.submit(financeForm, form);
       return;
     }
 

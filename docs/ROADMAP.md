@@ -1,10 +1,11 @@
 # Roadmap - NSS Officer Desk
 
-Status: **M5 complete (`0.6.0`).** Academic years, annual action plans, recorded
+Status: **M6 complete (`0.7.0`).** Academic years, annual action plans, recorded
 activities, subactivities and sessions, student identities, year-specific
 enrolments, spreadsheet import, subactivity attendance, the regular meeting
-register and per-student hour/attendance reports are implemented. Finance and
-printable/spreadsheet export remain placeholders.
+register, per-student hour/attendance reports, the incoming/outgoing finance
+ledger, event funding categories and fundraiser records are implemented.
+Printable/spreadsheet export remains a placeholder.
 
 ## Delivery rules
 
@@ -25,8 +26,8 @@ printable/spreadsheet export remain placeholders.
 ## Version plan
 
 M0 shipped the scaffold at `0.1.0`; M1 is `0.2.0`; M2 is `0.3.0`; M3 is `0.4.0`;
-M4 is `0.5.0` and M5 is `0.6.0`. Versions are local application releases, not npm
-publications.
+M4 is `0.5.0`, M5 is `0.6.0` and M6 is `0.7.0`. Versions are local application
+releases, not npm publications.
 
 | Milestone | Version | Meaning |
 | --- | --- | --- |
@@ -405,6 +406,34 @@ visibility, fundraiser reconciliation, no-balance semantics.
 
 **Version:** `0.7.0`
 
+**Status:** Complete - released as `0.7.0` from `feature/m6-finance`.
+
+**Evidence:**
+
+- `src/domain/finance.ts` defines the fixed funding categories, expense
+  categories, ledger transaction kinds, pure statement projections and the
+  fundraiser report projection. Posted rows, reversals and replacements are all
+  included so corrections net correctly; no opening, running or bank balance
+  exists in the model.
+- `src/shared/money.ts` converts rupee input to integer paise once at the edge and
+  formats paise with Indian digit grouping. Zero and negative transaction amounts
+  are rejected.
+- `src/data/db.ts` migrates schema v5 to v6 with `expenseCategories`,
+  `financialTransactions` and `fundraiserDetails` tables plus a per-main-activity
+  `fundingCategory`, seeding Refreshment, Transportation and Preparation without
+  overwriting stored rows.
+- `src/data/finance-repository.ts` enforces positive integer paise, active expense
+  categories for outgoing rows, editable-year writes, funding-category inheritance
+  and mismatch rejection, immutable posted rows, reversal/replacement corrections
+  with reason/date/reference, activity-delete protection and optional fundraiser
+  details.
+- `src/features/finance/finance-controller.ts` and `finance-page.ts` replace the
+  finance placeholder with the statement, itemized entries, correction forms,
+  event funding assignment, expense-category management and the fundraiser tab.
+- `tests/finance.test.ts` covers paise arithmetic, funding inheritance, archived
+  years, reversal/replacement audit trails, no-balance semantics, fundraiser
+  reconciliation, optional blanks and the v5 -> v6 migration.
+
 ## M7 - PDF/Excel exports and custom report output
 
 **Branch:** `feature/m7-exports`
@@ -473,6 +502,6 @@ on the officer's phone.
 
 ## Recommended immediate next milestone
 
-M5 is complete and merged locally. Implement **M6 - Finance, fund categories and
-fundraiser details** on `feature/m6-finance`. Do not start printable/spreadsheet
-exports until the finance rules are stable.
+M6 is complete and merged locally. Implement **M7 - PDF/Excel exports and custom
+report output** on `feature/m7-exports`. Reuse the existing report and finance
+projections rather than recomputing totals in export code.
