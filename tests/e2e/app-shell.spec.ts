@@ -309,7 +309,10 @@ test('shell loads, action plans persist and the app reopens offline', async ({
 
   await nav.getByRole('button', { name: 'More' }).click();
   await page.locator('.link-list__item[data-route="finance"]').click();
-  await expect(page.getByTestId('placeholder-finance')).toBeVisible();
+  await expect(page.getByTestId('finance-page')).toBeVisible();
+  await expect(page.getByTestId('finance-totals')).toContainText(
+    'Total incoming',
+  );
 
   await nav.getByRole('button', { name: 'More' }).click();
   await page.locator('.link-list__item[data-route="reports"]').click();

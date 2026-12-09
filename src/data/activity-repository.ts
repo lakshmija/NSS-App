@@ -23,6 +23,10 @@ import {
 } from './schemas';
 import type { Activity, ActivityInput, ActivitySession } from '../domain/activity';
 import type { ActionPlan } from '../domain/action-plan';
+import {
+  FUNDING_CATEGORIES,
+  type FundingCategory,
+} from '../domain/finance';
 
 export type ActivityErrorCode =
   | 'not-found'
@@ -30,7 +34,10 @@ export type ActivityErrorCode =
   | 'depth-exceeded'
   | 'archived-year'
   | 'prescribed-locked'
-  | 'activity-archived';
+  | 'activity-archived'
+  | 'financial-link'
+  | 'funding-child'
+  | 'funding-conflict';
 
 export class ActivityRepositoryError extends Error {
   constructor(
@@ -50,6 +57,14 @@ export interface ActivityRepository {
   updateActivity(id: string, input: ActivityInput): Promise<Activity>;
   archiveActivity(id: string): Promise<Activity>;
   deleteActivity(id: string): Promise<void>;
+  /**
+   * Assign or clear the one funding category of a main event. Subactivities
+   * inherit it and can never carry their own.
+   */
+  setFundingCategory(
+    id: string,
+    category: FundingCategory | null,
+  ): Promise<Activity>;
   createSession(input: {
     activityId: string;
     date: string;
@@ -279,6 +294,7 @@ export function createActivityRepository(
         description: parsed.data.description,
         status: 'active',
         targetMinutes: parsed.data.targetMinutes,
+        fundingCategory: null,
         sortOrder: maxSortOrder + 1,
         createdAt: timestamp,
         updatedAt: timestamp,
@@ -340,10 +356,75 @@ export function createActivityRepository(
       });
     },
 
+    async setFundingCategory(
+      id: string,
+      category: FundingCategory | null,
+    ): Promise<Activity> {
+      if (
+        category !== null &&
+        !(FUNDING_CATEGORIES as readonly string[]).includes(category)
+      ) {
+        throw new ActivityRepositoryError(
+          'invalid-input',
+          'Choose a known funding category.',
+        );
+      }
+      const existing = await readActivity(id);
+      await readEditablePlan(existing.actionPlanId);
+      if (existing.parentActivityId !== null) {
+        throw new ActivityRepositoryError(
+          'funding-child',
+          'A subactivity inherits its main event funding category and cannot carry its own.',
+        );
+      }
+      if ((existing.fundingCategory ?? null) === category) return existing;
+
+      const childIds = (await childrenOf(id, existing.actionPlanId)).map(
+        (child) => child.id,
+      );
+      const linked = await db.financialTransactions
+        .where('activityId')
+        .anyOf([id, ...childIds])
+        .toArray();
+      const conflict = linked.find(
+        (transaction) => transaction.fundingCategory !== category,
+      );
+      if (conflict) {
+        throw new ActivityRepositoryError(
+          'funding-conflict',
+          'Posted transactions for this event use a different funding category. Correct those transactions before changing the event category.',
+        );
+      }
+
+      const updated: Activity = {
+        ...existing,
+        fundingCategory: category,
+        updatedAt: now(),
+      };
+      return db.transaction('rw', db.activities, async () => {
+        await db.activities.put(updated);
+        return updated;
+      });
+    },
+
     async deleteActivity(id: string): Promise<void> {
       const existing = await readActivity(id);
       await readEditablePlan(existing.actionPlanId);
       const subtree = [existing.id, ...(await descendantsOf(existing.id, existing.actionPlanId))];
+
+      // Financial history must stay traceable to a real event. Archived
+      // activities remain valid targets; a hard delete of a linked event would
+      // orphan posted ledger rows, so it is rejected.
+      const linkedTransactions = await db.financialTransactions
+        .where('activityId')
+        .anyOf(subtree)
+        .count();
+      if (linkedTransactions > 0) {
+        throw new ActivityRepositoryError(
+          'financial-link',
+          'This activity has linked financial transactions. Archive it instead of deleting it so the ledger history stays intact.',
+        );
+      }
 
       return db.transaction(
         'rw',

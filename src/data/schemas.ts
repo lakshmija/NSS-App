@@ -7,12 +7,19 @@ import { z } from 'zod';
 import { ACTIVITY_TYPES, DEFINITION_SOURCES } from '../domain/action-plan';
 import { ATTENDANCE_STATUSES } from '../domain/attendance';
 import {
+  FUNDING_CATEGORIES,
+  TRANSACTION_DIRECTIONS,
+  TRANSACTION_KINDS,
+  normalizeExpenseCategoryName,
+} from '../domain/finance';
+import {
   STUDENT_ENROLLMENT_STATUSES,
   normalizeEnrollmentNumber,
 } from '../domain/student';
 import { UNIT_PROFILE_ID } from '../domain/settings';
 import { isDateOnly } from '../shared/date';
 import { MAX_DURATION_MINUTES } from '../shared/duration';
+import { MAX_AMOUNT_PAISE } from '../shared/money';
 
 const profileText = (max: number, label: string) =>
   z
@@ -167,6 +174,7 @@ export const activitySchema = z
     description: z.string().trim().max(500),
     status: activityStatusSchema,
     targetMinutes: nullableMinutesSchema,
+    fundingCategory: z.enum(FUNDING_CATEGORIES).nullable(),
     sortOrder: z.number().int().min(0),
     createdAt: z.string().min(1),
     updatedAt: z.string().min(1),
@@ -504,3 +512,258 @@ export const meetingAttendanceSchema = z
     updatedAt: z.string().min(1),
   })
   .strict();
+
+const fundingCategorySchema = z.enum(FUNDING_CATEGORIES);
+const transactionDirectionSchema = z.enum(TRANSACTION_DIRECTIONS);
+const transactionKindSchema = z.enum(TRANSACTION_KINDS);
+
+const financeText = (max: number, label: string) =>
+  z
+    .string()
+    .trim()
+    .max(max, `${label} must be ${max} characters or fewer.`);
+
+const paiseSchema = z
+  .number()
+  .int('Enter money as whole paise.')
+  .min(1, 'Enter an amount greater than zero.')
+  .max(MAX_AMOUNT_PAISE, 'That amount is too large.');
+
+const optionalPaiseSchema = z
+  .number()
+  .int('Enter money as whole paise.')
+  .min(0, 'Enter a non-negative amount.')
+  .max(MAX_AMOUNT_PAISE, 'That amount is too large.')
+  .nullable();
+
+const optionalQuantitySchema = z
+  .number()
+  .int('Enter a whole quantity.')
+  .min(0, 'Enter a non-negative quantity.')
+  .max(1_000_000, 'That quantity is too large.')
+  .nullable();
+
+export const expenseCategoryInputSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, 'Enter an expense-category name.')
+      .max(80),
+  })
+  .strict();
+
+export const expenseCategorySchema = expenseCategoryInputSchema
+  .extend({
+    id: z.string().min(1),
+    normalizedName: z.string().min(1).max(80),
+    active: z.boolean(),
+    createdAt: z.string().min(1),
+    updatedAt: z.string().min(1),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (value.normalizedName !== normalizeExpenseCategoryName(value.name)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['normalizedName'],
+        message: 'The normalized expense-category name is inconsistent.',
+      });
+    }
+  });
+
+const transactionFieldsSchema = z
+  .object({
+    academicYearId: z.string().min(1),
+    direction: transactionDirectionSchema,
+    amountPaise: paiseSchema,
+    transactionDate: dateOnlySchema,
+    fundingCategory: fundingCategorySchema,
+    expenseCategoryId: z.string().min(1).nullable(),
+    activityId: z.string().min(1).nullable(),
+    description: financeText(500, 'Description'),
+    referenceNumber: financeText(120, 'Reference number'),
+    counterparty: financeText(160, 'Payee or received-from'),
+    paymentMode: financeText(80, 'Payment mode'),
+    notes: financeText(1000, 'Notes'),
+  })
+  .strict();
+
+function refineStandardTransaction(
+  value: {
+    direction: 'incoming' | 'outgoing';
+    expenseCategoryId: string | null;
+  },
+  context: z.RefinementCtx,
+): void {
+  if (value.direction === 'outgoing' && value.expenseCategoryId === null) {
+    context.addIssue({
+      code: 'custom',
+      path: ['expenseCategoryId'],
+      message: 'Choose an expense category for an outgoing transaction.',
+    });
+  }
+  if (value.direction === 'incoming' && value.expenseCategoryId !== null) {
+    context.addIssue({
+      code: 'custom',
+      path: ['expenseCategoryId'],
+      message: 'An incoming transaction cannot carry an expense category.',
+    });
+  }
+}
+
+export const financialTransactionInputSchema =
+  transactionFieldsSchema.superRefine(refineStandardTransaction);
+
+export type ValidatedFinancialTransactionInput = z.infer<
+  typeof financialTransactionInputSchema
+>;
+
+export const transactionReplacementInputSchema = transactionFieldsSchema
+  .omit({ academicYearId: true })
+  .strict()
+  .superRefine(refineStandardTransaction);
+
+const transactionCorrectionFieldsSchema = z
+  .object({
+    originalTransactionId: z.string().min(1),
+    reason: z
+      .string()
+      .trim()
+      .min(1, 'Enter the reason for the correction.')
+      .max(500),
+    correctionDate: dateOnlySchema,
+    correctionReference: z
+      .string()
+      .trim()
+      .min(1, 'Enter a correction reference.')
+      .max(120),
+    replacement: transactionReplacementInputSchema,
+  })
+  .strict();
+
+export const transactionCorrectionInputSchema =
+  transactionCorrectionFieldsSchema;
+
+export type ValidatedTransactionCorrectionInput = z.infer<
+  typeof transactionCorrectionInputSchema
+>;
+
+const financialTransactionFieldsSchema = transactionFieldsSchema
+  .extend({
+    id: z.string().min(1),
+    kind: transactionKindSchema,
+    reversesTransactionId: z.string().min(1).nullable(),
+    replacementForTransactionId: z.string().min(1).nullable(),
+    correctionReason: z.string().trim().min(1).max(500).nullable(),
+    correctionDate: dateOnlySchema.nullable(),
+    correctionReference: z.string().trim().min(1).max(120).nullable(),
+    createdAt: z.string().min(1),
+    updatedAt: z.string().min(1),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (value.kind === 'standard') {
+      refineStandardTransaction(value, context);
+      if (value.reversesTransactionId !== null) {
+        context.addIssue({
+          code: 'custom',
+          path: ['reversesTransactionId'],
+          message: 'Only a reversal or adjustment row can reference an original.',
+        });
+      }
+    } else {
+      if (value.reversesTransactionId === null) {
+        context.addIssue({
+          code: 'custom',
+          path: ['reversesTransactionId'],
+          message: 'A correction row must reference the original transaction.',
+        });
+      }
+      if (value.replacementForTransactionId !== null) {
+        context.addIssue({
+          code: 'custom',
+          path: ['replacementForTransactionId'],
+          message: 'A correction row cannot be a replacement row.',
+        });
+      }
+    }
+    if (
+      value.kind !== 'standard' ||
+      value.replacementForTransactionId !== null
+    ) {
+      if (!value.correctionReason) {
+        context.addIssue({
+          code: 'custom',
+          path: ['correctionReason'],
+          message: 'Correction entries require a reason.',
+        });
+      }
+      if (!value.correctionDate) {
+        context.addIssue({
+          code: 'custom',
+          path: ['correctionDate'],
+          message: 'Correction entries require a correction date.',
+        });
+      }
+      if (!value.correctionReference) {
+        context.addIssue({
+          code: 'custom',
+          path: ['correctionReference'],
+          message: 'Correction entries require a reference.',
+        });
+      }
+    }
+  });
+
+export const financialTransactionSchema = financialTransactionFieldsSchema;
+
+const fundraiserFieldsSchema = z
+  .object({
+    mainActivityId: z.string().min(1),
+    couponsIssued: optionalQuantitySchema,
+    couponsSold: optionalQuantitySchema,
+    couponsReturnedUnsold: optionalQuantitySchema,
+    ticketPricePaise: optionalPaiseSchema,
+    collectionAmountPaise: optionalPaiseSchema,
+    notes: financeText(1000, 'Notes'),
+  })
+  .strict();
+
+function refineFundraiserQuantities(
+  value: {
+    couponsIssued: number | null;
+    couponsSold: number | null;
+    couponsReturnedUnsold: number | null;
+  },
+  context: z.RefinementCtx,
+): void {
+  if (
+    value.couponsIssued !== null &&
+    value.couponsSold !== null &&
+    value.couponsReturnedUnsold !== null &&
+    value.couponsSold + value.couponsReturnedUnsold > value.couponsIssued
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['couponsSold'],
+      message:
+        'Sold plus returned-unsold coupons cannot be greater than the number issued.',
+    });
+  }
+}
+
+export const fundraiserDetailInputSchema =
+  fundraiserFieldsSchema.superRefine(refineFundraiserQuantities);
+
+export type ValidatedFundraiserDetailInput = z.infer<
+  typeof fundraiserDetailInputSchema
+>;
+
+export const fundraiserDetailSchema = fundraiserFieldsSchema
+  .extend({
+    id: z.string().min(1),
+    createdAt: z.string().min(1),
+    updatedAt: z.string().min(1),
+  })
+  .superRefine(refineFundraiserQuantities);

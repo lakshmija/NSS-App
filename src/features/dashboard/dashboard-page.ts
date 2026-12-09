@@ -12,7 +12,6 @@ import { formatBytes } from '../../shared/format';
 import { escapeHtml } from '../../shared/html';
 import { icon } from '../../shared/icons';
 import type { DashboardPlanView } from '../action-plan/action-plan-controller';
-import { MODULE_PLACEHOLDERS } from '../placeholders/module-placeholders';
 
 export interface DashboardView {
   profile: UnitProfile;
@@ -197,7 +196,6 @@ function renderPlanSection(view: DashboardView): string {
 export function renderDashboard(view: DashboardView): string {
   const configured = isUnitProfileConfigured(view.profile);
   const heading = unitProfileHeading(view.profile);
-  const modules = Object.values(MODULE_PLACEHOLDERS);
 
   return `
     <div class="page page--dashboard" data-testid="dashboard-page">
@@ -207,10 +205,9 @@ export function renderDashboard(view: DashboardView): string {
         <h1 class="hero__title" id="dashboard-title">Your NSS records, on your device</h1>
         <p class="hero__body">
           Academic years, annual action plans, recorded activities, students,
-          enrolments and attendance are stored locally with integer-minute
-          targets and protected prescribed definitions. Student-hour and
-          attendance reports are available now; finance arrives in a later
-          milestone.
+          enrolments, attendance, student hours, finance and fundraiser reports are
+          stored locally with integer-minute targets, integer paise and protected
+          prescribed definitions.
         </p>
         <div class="hero__actions">
           <md-filled-button data-route="settings" data-testid="setup-profile">
@@ -288,28 +285,34 @@ export function renderDashboard(view: DashboardView): string {
 
       <section class="section" aria-labelledby="modules-heading">
         <div class="section__header">
-          <h2 class="section__title" id="modules-heading">Planned modules</h2>
-          <span class="section__meta">Placeholders</span>
+          <h2 class="section__title" id="modules-heading">Every module is available</h2>
+          <span class="section__meta">Local-first by design</span>
         </div>
         <div class="link-list">
-          ${modules
-            .map(
-              (module) => `
-              <button
-                class="link-list__item"
-                type="button"
-                data-route="${module.route}"
-              >
-                <span class="link-list__icon">${icon(module.icon)}</span>
-                <span class="link-list__text">
-                  <span class="link-list__title">${module.title}</span>
-                  <span class="link-list__support">${module.summary}</span>
-                </span>
-                <span class="badge">${module.milestone}</span>
-                ${icon('chevronRight', 'link-list__chevron')}
-              </button>`,
-            )
-            .join('')}
+          <button class="link-list__item" type="button" data-route="attendance">
+            <span class="link-list__icon">${icon('calendarMonth')}</span>
+            <span class="link-list__text">
+              <span class="link-list__title">Attendance</span>
+              <span class="link-list__support">Session and meeting registers</span>
+            </span>
+            ${icon('chevronRight', 'link-list__chevron')}
+          </button>
+          <button class="link-list__item" type="button" data-route="finance">
+            <span class="link-list__icon">${icon('accountBalanceWallet')}</span>
+            <span class="link-list__text">
+              <span class="link-list__title">Finance</span>
+              <span class="link-list__support">Incoming, outgoing and fundraiser details</span>
+            </span>
+            ${icon('chevronRight', 'link-list__chevron')}
+          </button>
+          <button class="link-list__item" type="button" data-route="reports">
+            <span class="link-list__icon">${icon('description')}</span>
+            <span class="link-list__text">
+              <span class="link-list__title">Reports</span>
+              <span class="link-list__support">Student hours and attendance</span>
+            </span>
+            ${icon('chevronRight', 'link-list__chevron')}
+          </button>
         </div>
       </section>
 

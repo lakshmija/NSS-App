@@ -11,6 +11,7 @@
  * them.
  */
 import type { DefinitionSource, ActivityType } from './action-plan';
+import type { FundingCategory } from './finance';
 
 export const ACTIVITY_STATUSES = ['active', 'archived'] as const;
 export type ActivityStatus = (typeof ACTIVITY_STATUSES)[number];
@@ -34,6 +35,11 @@ export interface Activity {
   status: ActivityStatus;
   /** Optional target/minimum inherited from the linked plan line. */
   targetMinutes: number | null;
+  /**
+   * Funding classification for a main event. Subactivities always inherit it
+   * and store null so a child can never disagree with an assigned parent.
+   */
+  fundingCategory: FundingCategory | null;
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
