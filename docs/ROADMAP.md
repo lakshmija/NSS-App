@@ -1,11 +1,11 @@
 # Roadmap - NSS Officer Desk
 
-Status: **M6 complete (`0.7.0`).** Academic years, annual action plans, recorded
+Status: **M7 complete (`0.8.0`).** Academic years, annual action plans, recorded
 activities, subactivities and sessions, student identities, year-specific
 enrolments, spreadsheet import, subactivity attendance, the regular meeting
 register, per-student hour/attendance reports, the incoming/outgoing finance
-ledger, event funding categories and fundraiser records are implemented.
-Printable/spreadsheet export remains a placeholder.
+ledger, event funding categories, fundraiser records and locally generated
+PDF/Excel exports are implemented.
 
 ## Delivery rules
 
@@ -26,8 +26,9 @@ Printable/spreadsheet export remains a placeholder.
 ## Version plan
 
 M0 shipped the scaffold at `0.1.0`; M1 is `0.2.0`; M2 is `0.3.0`; M3 is `0.4.0`;
-M4 is `0.5.0`, M5 is `0.6.0` and M6 is `0.7.0`. Versions are local application
-releases, not npm publications.
+M4 is `0.5.0`; M5 is `0.6.0`; M6 is `0.7.0`; M7 is `0.8.0`; M8 is `1.0.0`
+reserved for the release after phone installation is verified. Versions are local
+application releases, not npm publications.
 
 | Milestone | Version | Meaning |
 | --- | --- | --- |
@@ -467,6 +468,50 @@ projections.
 
 **Version:** `0.8.0`
 
+**Implementing M7 (`0.8.0`):**
+
+- `src/features/exports/export-document.ts` defines a pure, format-neutral
+  document model with header/filter lines, sheets, tables, typed columns, rows
+  and totals.
+- `src/features/exports/export-documents.ts` builds annual progress, activity
+  register, student-wise activity, session attendance, meeting attendance,
+  student register, financial statement and fundraiser exports directly from the
+  existing page views and domain projections.
+- `src/features/exports/export-pdf.ts` renders PDFs with jsPDF + AutoTable:
+  repeated table headers, page breaks, right-aligned numbers, per-page footers
+  and a final signature/school-seal area.
+- `src/features/exports/export-xlsx.ts` and `export-workbook.ts` render `.xlsx`
+  workbooks with real numeric/date cells, formatted money in rupees, totals,
+  column widths and sticky header rows.
+- `src/features/exports/export-controls.ts` adds PDF/Excel buttons to the action
+  plan, activities, reports, students and finance pages; the reports page can
+  group student rows by batch/stream and hide optional column groups without
+  changing totals.
+- `src/shared/download.ts` downloads a Blob locally; `export-service.ts` reports
+  generation/download failures so the shell shows a visible error.
+- `tests/exports.test.ts` checks totals parity, double-count/separation notes,
+  sheet sanitization, numeric cell generation and real PDF/XLSX blobs.
+- `scripts/verify-build.mjs` keeps the 2 MiB budget and allowlists only exact
+  inert XML-namespace/licence strings inside the bundled libraries; any other
+  remote URL still fails.
+- ADR-026 records the library choice; ADR-015 is superseded.
+
+**Status:** Complete - released as `0.8.0` from `feature/m7-exports`.
+
+**Completion evidence (2026-12-09):**
+
+- `npm run lint` - passed.
+- `npm run typecheck` - passed.
+- `npm test` - 15 files, 153 tests passed, including `tests/exports.test.ts` (20
+  tests) covering totals parity, double-count/separation notes, sheet
+  sanitization, numeric cell generation and real PDF/XLSX blobs.
+- `npm run build` - passed; production PWA audit passed with zero remote origins
+  and a 1805.3 KiB bundle inside the documented 2 MiB budget.
+- `npm run test:e2e` - 1 Playwright journey passed on installed Chrome headless:
+  shell load, navigation, persistence, offline reload, no remote requests.
+- ADR-026 records the accepted library choice; ADR-015 is superseded and the final
+  library choice and bundle budget are resolved.
+
 ## M8 - Hardening, backup/restore and release
 
 **Branch:** `feature/m8-hardening`
@@ -502,6 +547,6 @@ on the officer's phone.
 
 ## Recommended immediate next milestone
 
-M6 is complete and merged locally. Implement **M7 - PDF/Excel exports and custom
-report output** on `feature/m7-exports`. Reuse the existing report and finance
-projections rather than recomputing totals in export code.
+M7 is complete and merged locally. Implement **M8 - Hardening, backup/restore and
+release** on `feature/m8-hardening`. Keep the export totals tied to the shared
+report projections when adding backup/restore or further report types.

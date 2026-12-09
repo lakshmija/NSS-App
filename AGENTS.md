@@ -6,14 +6,14 @@
 Officer to manage academic-year action plans, activities, students, attendance,
 hours, funds, expenses and reports on a phone.
 
-The repository has completed **M6 - Finance, fund categories and fundraiser
-details** (`0.7.0`). Stable student identities, year-specific enrolments, validated
+The repository has completed **M7 - PDF/Excel exports and custom report output**
+(`0.8.0`). Stable student identities, year-specific enrolments, validated
 `.xlsx`/`.csv` import, subactivity-session attendance, a separate regular-meeting
 register, student-wise activity, session and meeting attendance reports, an
 incoming/outgoing finance ledger with audit-safe corrections, event funding
-categories, editable expense categories and optional fundraiser records are
-implemented on top of the academic years and action plans. PDF/Excel exports remain
-a placeholder. The blueprint lives in:
+categories, editable expense categories, optional fundraiser records and locally
+generated PDF/Excel exports are implemented on top of the academic years and
+action plans. The blueprint lives in:
 
 - `docs/PRODUCT_REQUIREMENTS.md` - confirmed requirements and acceptance criteria.
 - `docs/DOMAIN_MODEL.md` - entities, relationships and calculation rules.

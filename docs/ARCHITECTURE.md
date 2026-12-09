@@ -1,11 +1,11 @@
 # Architecture - NSS Officer Desk
 
-Status: **M6 implemented (`0.7.0`).** The app foundation, Dexie/IndexedDB data
+Status: **M7 implemented (`0.8.0`).** The app foundation, Dexie/IndexedDB data
 layer, editable unit profile, academic years, annual action plans, prescribed and
 custom plan definitions, recorded activities and sessions, students, enrolments,
 attendance, meetings, student-hour/attendance reports, the incoming/outgoing
-finance ledger, event funding categories and fundraiser records exist. PDF/Excel
-exports remain a placeholder.
+finance ledger, event funding categories, fundraiser records and locally
+generated PDF/Excel exports exist. No export placeholder remains.
 
 ## 1. Goals and constraints
 
@@ -69,7 +69,17 @@ in isolation.
 
 - **read-excel-file** (MIT) parses `.xlsx` workbooks in the browser; the library
   is bundled locally so imported spreadsheets never leave the device. `.csv` uses
-  a small in-repo RFC-4180 parser. PDF generation remains deferred to M7.
+  a small in-repo RFC-4180 parser. PDF generation shipped in M7
+  (`0.8.0`).
+
+### Dependencies added in M7
+
+- **jspdf** 4 and **jspdf-autotable** 5 generate PDF files with repeated table
+  headers, page breaks and a signature/seal area.
+- **write-excel-file** 4 generates `.xlsx` workbooks with real numeric and date
+  cells, sheet names, sticky header rows and column widths.
+- All three are bundled by Vite. No CDN, remote font, template or export
+  service is used. See ADR-026.
 
 ## 3. Implemented module structure
 
@@ -206,8 +216,9 @@ filters are printed in the output.
 - `scripts/verify-build.mjs` fails if the manifest is not installable, icons are
   wrong, the shell is not precached, or built HTML/CSS/JS references a remote
   origin.
-- The bundle-size guard is 2 MiB. Adding large export libraries requires a
-  deliberate check and possibly code splitting.
+- The bundle-size guard is a 2 MiB total `dist` budget. M7's three export
+  libraries bring the build to roughly 1.8 MiB; raising the budget needs a new
+  ADR and a deliberate size review.
 
 ### Runtime data path
 
@@ -262,17 +273,28 @@ deploy, host, publish or configure any external service without approval.
   controller; M6 adds `src/domain/finance.ts` with the Finance controller. The
   page renders only the returned projections.
 - PDF and Excel exports consume the same projections as the on-screen report.
+- `src/features/exports/export-document.ts` is a pure, format-neutral document
+  model (header, filters, sheets, tables, columns, rows, totals). Builders in
+  `export-documents.ts` read the existing `ActionPlanView`, `ActivitiesView`,
+  `ReportsView`, `StudentsView` and `FinanceView`; they never re-add hours or
+  money. `export-pdf.ts` and `export-xlsx.ts` only render that model.
 - Report headers include configurable school name, NSS unit number, Programme
-  Officer name and academic year. PDFs include signature and school-seal spaces.
-- PDF layout must be readable on a phone and on paper: repeat table headers,
-  avoid clipped columns, use page breaks and totals.
-- Excel workbooks use meaningful sheet names, headings, dates, numeric values,
-  totals and freeze panes/filters where useful. Do not export screenshots.
-- Export positions must state the applied filters.
-- Library selection is deferred to M7 after checking bundle size, Unicode
-  support, mobile browser download behaviour and maintenance status. Candidates
-  to evaluate: ExcelJS-style workbook generation, and a locally bundled PDF
-  library with table support (for example pdf-lib or jsPDF + autotable).
+  Officer name, academic year, generation date and applied filters. PDFs include
+  signature and school-seal spaces.
+- PDF layout repeats table column headers on every page, switches to landscape
+  when a table is wide, keeps numeric cells right aligned and repeats the
+  document header when a new table starts a page.
+- Excel workbooks use meaningful sheet names, headings, real numeric and date
+  cells, totals rows, column widths, sticky header rows and no gridlines. No
+  screenshot or image-based cell is exported.
+- Student-report exports allow grouping by batch or stream and optional column
+  groups. Grouping only reorders rows and hidden columns only change layout; the
+  totals row always comes from the unfiltered-per-column projection.
+- PDF text is ASCII-safe (`Rs` for money, `DD MMM YYYY` dates) because jsPDF's
+  built-in Helvetica cannot encode `₹` or non-Latin glyphs. Excel preserves full
+  Unicode text and numeric values.
+- Generation and download failures are returned to the shell and shown in a
+  snackbar; a failed export never reports success.
 - Do not add an export library that loads code, fonts or templates from a CDN.
 
 ## 9. Error handling and observability

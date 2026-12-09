@@ -5,7 +5,7 @@ A local-first, offline-first progressive web app for one National Service Scheme
 activities, students, attendance, hours, funds, expenses and auditable reports on
 a phone.
 
-> **Status: M6 finance ledger and fundraiser records complete (`0.7.0`).**
+> **Status: M7 PDF/Excel exports complete (`0.8.0`).**
 > The app now has typed IndexedDB/Dexie storage, an editable unit profile,
 > academic years, annual action plans with prescribed and custom definitions,
 > targets and dashboard progress, a recorded activity register with two-level
@@ -13,9 +13,14 @@ a phone.
 > enrolments, validated Excel/CSV import, subactivity-session attendance, a
 > separate regular-meeting register, student-wise activity, session and meeting
 > attendance reports with filters, an incoming/outgoing finance ledger with
-> audit-safe corrections, event funding categories, editable expense categories
-> and optional fundraiser records. It does **not** yet provide PDF/Excel exports.
-> Do not treat the remaining placeholder screens as finished features.
+> audit-safe corrections, event funding categories, editable expense categories,
+> optional fundraiser records and locally generated PDF/Excel exports of every
+> report, register and statement. Export a student report by batch/stream and
+> choose optional column groups without changing totals.
+>
+> PDF text uses ASCII-safe `Rs` money and fixed English dates because jsPDF's
+> built-in font cannot render `₹` or non-Latin names; use the Excel export when
+> a name must keep its original script. No export data leaves the device.
 
 ## What the finished app will do
 
@@ -40,7 +45,7 @@ Milestones: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 Decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md).
 Agent instructions: [`AGENTS.md`](AGENTS.md).
 
-## Current implementation (through M6)
+## Current implementation (through M7)
 
 | Concern | Choice |
 | --- | --- |
@@ -175,6 +180,29 @@ Implemented in M2:
   seeds expense categories and assigns existing activities a null funding
   category.
 
+## Implemented in M7:
+
+- Locally bundled **jsPDF + jsPDF-AutoTable** (PDF) and **write-excel-file**
+  (`.xlsx`). No CDN, remote font, export service or network request.
+- Exports for annual progress, activity register, student-wise activity, session
+  attendance, meeting attendance, student register, financial statement and
+  fundraiser report.
+- Every export is built from the same page views and domain projections used on
+  screen, so printed totals match the visible totals.
+- Headers repeat school name, NSS unit number, Programme Officer, academic year,
+  generation date and applied filters.
+- PDFs repeat table headers, switch to landscape for wide tables, break pages
+  with totals, add page footers and reserve signature/school-seal space.
+- Excel workbooks use meaningful sheet names, headings, real numeric and date
+  cells, formatted rupee values, totals rows, column widths and sticky headers.
+- Student-report exports support grouping by batch/stream and optional column
+  groups; totals still cover every filtered student.
+- Failures in generation or download are shown as visible errors; a failed export
+  never reports success.
+- `tests/exports.test.ts` verifies totals parity, sheet sanitization, numeric
+  cells and real PDF/XLSX blobs. The 2 MiB bundle budget and zero-remote-origin
+  audit still pass.
+
 ## Requirements
 
 - Node **22.12+** (see `.nvmrc`).
@@ -297,7 +325,7 @@ src/
   app/                     # <nss-app> shell, navigation, hash route table
   data/                    # Dexie schema, migrations, repositories, Zod schemas
   domain/                  # pure domain types and rules
-  features/                # dashboard, action-plan, activities, students, attendance, reports, settings, more
+  features/                # dashboard, action-plan, activities, students, attendance, reports, finance, exports, settings, more
   pwa/                     # service-worker registration and storage status
   shared/                  # icons, theme, formatting and escaping helpers
   styles/                  # M3 tokens + app CSS
@@ -319,9 +347,9 @@ docs/                      # product, domain, architecture, roadmap, ADRs
 
 ## Next milestone
 
-M6 is complete. The next milestone is **M7 - PDF/Excel exports and custom report
-output** on `feature/m7-exports`.
+M7 is complete. The next milestone is **M8 - Hardening, backup/restore and
+release** on `feature/m8-hardening`.
 
 Versioning follows semantic versioning. M1 is `0.2.0`, M2 is `0.3.0`, M3 is
-`0.4.0`, M4 is `0.5.0`, M5 is `0.6.0`, M6 is `0.7.0`, and `1.0.0` is reserved for
-the M8 release after phone installation is verified.
+`0.4.0`, M4 is `0.5.0`, M5 is `0.6.0`, M6 is `0.7.0`, M7 is `0.8.0`, and
+`1.0.0` is reserved for the M8 release after phone installation is verified.
