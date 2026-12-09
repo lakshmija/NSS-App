@@ -20,6 +20,7 @@ import {
 } from '../../shared/duration';
 import { escapeHtml } from '../../shared/html';
 import { icon } from '../../shared/icons';
+import { exportControls } from '../exports/export-controls';
 
 export interface PlanStatusMessage {
   tone: 'success' | 'error' | 'info';
@@ -721,6 +722,16 @@ export function renderActionPlan(view: ActionPlanView): string {
         </div>
         <span class="badge">${view.years.length === 0 ? 'No years' : `${view.years.length} ${view.years.length === 1 ? 'year' : 'years'}`}</span>
       </header>
+
+      ${
+        selectedYear && selectedPlan && view.progress
+          ? exportControls({
+              target: 'annual-progress',
+              testId: 'annual-progress-export',
+              help: 'The exported progress uses the same plan calculator as this page.',
+            })
+          : ''
+      }
 
       ${statusCallout(view.status)}
       ${

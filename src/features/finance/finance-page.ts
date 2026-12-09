@@ -29,6 +29,7 @@ import {
   formatPaiseAsRupees,
 } from '../../shared/money';
 import type { PlanStatusMessage } from '../action-plan/action-plan-page';
+import { exportControls } from '../exports/export-controls';
 
 export type FinanceTab = 'statement' | 'fundraisers';
 
@@ -934,6 +935,22 @@ export function renderFinance(view: FinanceView): string {
         </div>
         <span class="badge">M6</span>
       </header>
+
+      ${
+        view.tab === 'statement' && view.selectedYear
+          ? exportControls({
+              target: 'financial-statement',
+              testId: 'financial-statement-export',
+              help: 'The statement repeats applied filters and labels the difference as net recorded flow, never a bank balance.',
+            })
+          : view.tab === 'fundraisers' && view.fundraiserReport
+            ? exportControls({
+                target: 'fundraiser',
+                testId: 'fundraiser-export',
+                help: 'Fundraiser income comes only from linked ledger entries.',
+              })
+            : ''
+      }
 
       ${statusCallout(view.status)}
       ${

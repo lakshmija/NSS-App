@@ -1,6 +1,6 @@
 {
   "name": "nss-app",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "description": "A fully local, offline-first Material 3 progressive web app.",
@@ -24,9 +24,12 @@
     "@material-symbols/svg-400": "^0.50.0",
     "@material/web": "^2.5.0",
     "dexie": "^4.4.7",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "lit": "^3.3.3",
     "read-excel-file": "^9.3.25",
     "workbox-window": "^7.4.1",
+    "write-excel-file": "^4.1.9",
     "zod": "^4.6.7"
   },
   "devDependencies": {

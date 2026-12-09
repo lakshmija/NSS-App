@@ -15,6 +15,7 @@ import {
 import { formatDateOnly } from '../../shared/date';
 import { escapeHtml } from '../../shared/html';
 import { icon } from '../../shared/icons';
+import { exportControls } from '../exports/export-controls';
 import type { PlanStatusMessage } from '../action-plan/action-plan-page';
 
 export interface StudentRegisterRow {
@@ -602,6 +603,16 @@ export function renderStudents(view: StudentsView): string {
         </div>
         <span class="badge">${view.rows.length} ${view.rows.length === 1 ? 'student' : 'students'}</span>
       </header>
+
+      ${
+        view.selectedYear
+          ? exportControls({
+              target: 'student-register',
+              testId: 'student-register-export',
+              help: 'The register omits phone numbers and dates of birth.',
+            })
+          : ''
+      }
 
       ${statusCallout(view.status)}
       ${

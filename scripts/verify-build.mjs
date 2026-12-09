@@ -165,6 +165,22 @@ await check('bundle size stays reasonable', async () => {
 });
 
 await check('no remote origins in HTML, CSS or JS', async () => {
+  // Exact inert identifiers only. Every one of these is a literal inside a
+  // bundled library that the app never executes as a network request, so a
+  // future real request to the same host still fails the audit.
+  const inertUrls = new Set([
+    // jsPDF keeps this URL inside its unused `output('pdfobjectnewwindow')`
+    // branch. The app only calls `output('blob')`, so the branch cannot run.
+    'https://cdnjs.cloudflare.com/ajax/libs/pdfobject/2.1.1/pdfobject.min.js',
+  ]);
+  const inertPrefixes = [
+    // XML namespace identifiers, not fetch targets.
+    'http://jspdf.default.namespaceuri/',
+    'http://schemas.openxmlformats.org/',
+    'http://schemas.microsoft.com/office/',
+    // Comment and license links emitted by the bundled core-js polyfill.
+    'https://github.com/zloirock/core-js',
+  ];
   const remote = [];
   for (const file of files) {
     if (!['.html', '.css', '.js', '.webmanifest'].includes(extname(file))) {
@@ -188,6 +204,12 @@ await check('no remote origins in HTML, CSS or JS', async () => {
         hostname === 'tinyurl.com' ||
         hostname === 'schemas.openxmlformats.org' ||
         hostname === 'purl.oclc.org'
+      ) {
+        continue;
+      }
+      if (
+        inertUrls.has(match[0]) ||
+        inertPrefixes.some((prefix) => match[0].startsWith(prefix))
       ) {
         continue;
       }

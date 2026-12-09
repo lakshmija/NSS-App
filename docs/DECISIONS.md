@@ -271,7 +271,7 @@ choice in a new ADR.
 zero remote origins and keep the bundle within a documented size budget after the
 choice.
 
-**Status:** Pending M7.
+**Status:** Superseded by ADR-026.
 
 ---
 
@@ -524,9 +524,36 @@ introducing a stored or authoritative account balance.
 - Remove the finance placeholder rather than leaving unreachable demo copy.
 
 **Consequences:** Finance data requires a migration and new repository guards.
-PDF/Excel exports of statements and fundraiser reports remain for M7.
+M7 later implemented the PDF/Excel exports of statements and fundraiser reports.
 
 **Status:** Accepted and implemented in M6 (`0.7.0`).
+
+---
+
+## ADR-026 - M7 exports use jsPDF/AutoTable and write-excel-file
+
+**Context:** M7 needs offline PDF and Excel output on a phone, numeric
+spreadsheet cells, repeated PDF table headers, no remote code or fonts, and a
+bundle that still passes the verified PWA audit.
+
+**Decision:** Use `jspdf` 4 with `jspdf-autotable` 5 for PDF and
+`write-excel-file` 4 for `.xlsx`, all bundled locally by Vite. A pure document
+model (`src/features/exports/export-document.ts`) is built from the same domain
+projections as the screens; the renderers only format that model. The total
+`dist` budget stays at 2 MiB (the M7 build is about 1.8 MiB). PDF uses jsPDF's
+built-in Helvetica and ASCII-safe `Rs`/`DD MMM YYYY` text so glyphs cannot be
+silently dropped; Excel keeps Unicode text and real numeric/date cells.
+`scripts/verify-build.mjs` allowlists only exact inert XML-namespace and licence
+strings embedded in the bundled libraries, and still fails on any other remote
+URL.
+
+**Consequences:** No CDN, font fetch, template or network request is introduced.
+PDF cannot render Malayalam or other non-Latin student names with the built-in
+font; Excel preserves full Unicode, and the PDF limitation is documented for the
+officer. Adding a Unicode TTF or raising the bundle budget needs a deliberate
+size review and a new ADR.
+
+**Status:** Accepted and implemented in M7 (`0.8.0`).
 
 ---
 
@@ -549,7 +576,7 @@ PDF/Excel exports of statements and fundraiser reports remain for M7.
 ## Unresolved choices
 
 - Phone OS/browser and the first installation method (ADR-011).
-- Final PDF/Excel libraries and bundle budget (ADR-015).
+- Final PDF/Excel libraries and bundle budget: **resolved in M7 by ADR-026.**
 - Backup/restore replace-vs-merge UX and whether it is required for 1.0.0
   (ADR-014).
 - Whether the current demo task feature is removed in M1 or kept as a clearly

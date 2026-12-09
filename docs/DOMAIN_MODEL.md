@@ -1,14 +1,14 @@
 # Domain Model - NSS Officer Desk
 
-Status: **M6 finance model and fundraiser records implemented.**
-The `UnitProfile`, `AcademicYear`, `ActionPlan`, `ActivityDefinition`, `Activity`,
-`Session`, `Student`, `StudentEnrollment`, `ActivityAttendance`, `Meeting`,
-`MeetingAttendance`, `ExpenseCategory`, `FinancialTransaction` and
-`FundraiserDetail` records and the versioned Dexie schema exist. Per-student
-activity and meeting hours plus the student/session/meeting report projections are
-implemented in `src/domain/student-hours.ts`; financial statements and fundraiser
-reports are implemented in `src/domain/finance.ts`. PDF/Excel exports remain the
-design target for M7-M8.
+Status: **M7 implemented (`0.8.0`).** The `UnitProfile`, `AcademicYear`, `ActionPlan`,
+`ActivityDefinition`, `Activity`, `Session`, `Student`, `StudentEnrollment`,
+`ActivityAttendance`, `Meeting`, `MeetingAttendance`, `ExpenseCategory`,
+`FinancialTransaction` and `FundraiserDetail` records and the versioned Dexie
+schema exist. Per-student activity and meeting hours plus the student/session/
+meeting report projections are implemented in `src/domain/student-hours.ts`;
+financial statements and fundraiser reports are implemented in
+`src/domain/finance.ts`. The M7 PDF and Excel exports of those projections are
+implemented in `src/features/exports/` on top of the same domain functions.
 
 This document defines the entities, relationships, invariants and calculations
 that every feature must share. It deliberately avoids inventing NSS rules or
