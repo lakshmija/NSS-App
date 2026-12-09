@@ -17,6 +17,10 @@ import { formatDateOnly } from '../../shared/date';
 import { formatMinutesAsHours } from '../../shared/duration';
 import { escapeHtml } from '../../shared/html';
 import { icon } from '../../shared/icons';
+import {
+  exportControls,
+  reportExportOptions,
+} from '../exports/export-controls';
 
 export type ReportsTab = 'students' | 'sessions' | 'meetings';
 
@@ -476,6 +480,21 @@ export function renderReports(view: ReportsView): string {
           </md-text-button>
         </div>
         ${appliedFilters(view)}
+      </section>
+
+      <section class="section" aria-labelledby="report-export-heading">
+        <div class="section__header">
+          <div>
+            <h2 class="section__title" id="report-export-heading">Export this report</h2>
+            <span class="section__meta">PDF and Excel use the same filtered totals shown below</span>
+          </div>
+        </div>
+        ${view.tab === 'students' ? reportExportOptions() : ''}
+        ${exportControls({
+          target: `report-${view.tab}`,
+          testId: 'report-export-actions',
+          help: 'The file repeats the unit header and every applied filter.',
+        })}
       </section>
 
       <div class="tab-bar" role="tablist" aria-label="Report type">

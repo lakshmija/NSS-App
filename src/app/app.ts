@@ -37,6 +37,23 @@ import { renderAttendance } from '../features/attendance/attendance-page';
 import { renderDashboard } from '../features/dashboard/dashboard-page';
 import { FinanceController } from '../features/finance/finance-controller';
 import { renderFinance } from '../features/finance/finance-page';
+import {
+  buildActivityRegisterExport,
+  buildAnnualProgressExport,
+  buildFinancialStatementExport,
+  buildFundraiserExport,
+  buildMeetingAttendanceExport,
+  buildSessionAttendanceExport,
+  buildStudentHoursExport,
+  buildStudentRegisterExport,
+  type StudentReportExportOptions,
+} from '../features/exports/export-documents';
+import {
+  EXPORT_FORMAT_LABELS,
+  isExportFormat,
+  type ExportDocument,
+} from '../features/exports/export-document';
+import { downloadExport } from '../features/exports/export-service';
 import { renderMore } from '../features/more/more-page';
 import { ReportsController } from '../features/reports/reports-controller';
 import { renderReports } from '../features/reports/reports-page';
@@ -131,6 +148,7 @@ export class NssApp extends HTMLElement {
   private settingsSaved = false;
   private storageSnapshot: StorageSnapshot = { ...UNKNOWN_STORAGE };
   private storageRequesting = false;
+  private exporting = false;
 
   private installPrompt: BeforeInstallPromptEvent | null = null;
   private installed: boolean;
@@ -607,6 +625,16 @@ export class NssApp extends HTMLElement {
       return;
     }
 
+    const exportEl = target.closest<HTMLElement>('[data-export]');
+    if (exportEl) {
+      event.preventDefault();
+      void this.runExport(
+        exportEl.dataset.export ?? '',
+        exportEl.dataset.exportFormat,
+      );
+      return;
+    }
+
     const routeEl = target.closest<HTMLElement>('[data-route]');
     const route = routeEl?.dataset.route;
     if (isRouteId(route)) {
@@ -826,6 +854,79 @@ export class NssApp extends HTMLElement {
       this.showSnackbar('Unit profile saved on this device.');
     });
   };
+
+  private reportExportOptions(): StudentReportExportOptions {
+    const groupSelect = this.querySelector<HTMLSelectElement>(
+      '[data-report-export-group]',
+    );
+    const groupBy =
+      groupSelect?.value === 'batch' || groupSelect?.value === 'stream'
+        ? groupSelect.value
+        : 'none';
+    const checked = (name: string): boolean => {
+      const input = this.querySelector<HTMLInputElement>(
+        `[data-report-export-column="${name}"]`,
+      );
+      return input ? input.checked : true;
+    };
+    return {
+      groupBy,
+      includeBatch: checked('batch'),
+      includeActivityAttendance: checked('activityAttendance'),
+      includeMeetingAttendance: checked('meetingAttendance'),
+    };
+  }
+
+  private exportDocument(target: string): ExportDocument | null {
+    const context = { profile: this.profile, now: new Date().toISOString() };
+    switch (target) {
+      case 'annual-progress':
+        return buildAnnualProgressExport(this.actionPlan.view(), context);
+      case 'activity-register':
+        return buildActivityRegisterExport(this.actionPlan.activitiesView(), context);
+      case 'report-students':
+        return buildStudentHoursExport(
+          this.reports.view(),
+          context,
+          this.reportExportOptions(),
+        );
+      case 'report-sessions':
+        return buildSessionAttendanceExport(this.reports.view(), context);
+      case 'report-meetings':
+        return buildMeetingAttendanceExport(this.reports.view(), context);
+      case 'student-register':
+        return buildStudentRegisterExport(this.students.view(), context);
+      case 'financial-statement':
+        return buildFinancialStatementExport(this.finance.view(), context);
+      case 'fundraiser':
+        return buildFundraiserExport(this.finance.view(), context);
+      default:
+        return null;
+    }
+  }
+
+  private async runExport(target: string, format: string | undefined): Promise<void> {
+    if (this.exporting) return;
+    if (!isExportFormat(format)) return;
+
+    const exportDocument = this.exportDocument(target);
+    if (!exportDocument) {
+      this.showSnackbar(
+        'There is nothing to export for the current academic year and filters.',
+      );
+      return;
+    }
+
+    this.exporting = true;
+    this.showSnackbar(`Preparing ${EXPORT_FORMAT_LABELS[format]} export…`);
+    const result = await downloadExport(exportDocument, format);
+    this.exporting = false;
+    this.showSnackbar(
+      result.ok
+        ? `Downloaded ${result.fileName}. The file was created on this device.`
+        : result.message,
+    );
+  }
 
   private async readPrescribedFile(file: File): Promise<void> {
     if (file.size > 1_000_000) {

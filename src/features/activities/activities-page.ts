@@ -10,6 +10,7 @@ import { formatDateOnly } from '../../shared/date';
 import { formatMinutesAsHourInput, formatMinutesAsHours } from '../../shared/duration';
 import { escapeHtml } from '../../shared/html';
 import { icon } from '../../shared/icons';
+import { exportControls } from '../exports/export-controls';
 
 export interface ActivitiesView {
   years: readonly AcademicYear[];
@@ -353,6 +354,16 @@ export function renderActivities(view: ActivitiesView): string {
         </div>
         <span class="badge">${planActivities.length} ${planActivities.length === 1 ? 'activity' : 'activities'}</span>
       </header>
+
+      ${
+        view.selectedYear
+          ? exportControls({
+              target: 'activity-register',
+              testId: 'activity-register-export',
+              help: 'The register includes every stored session and both hierarchy levels.',
+            })
+          : ''
+      }
 
       ${statusCallout(view.status)}
       ${

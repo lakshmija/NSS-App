@@ -1346,6 +1346,44 @@ nss-app {
   gap: 8px;
 }
 
+.export-actions {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--md-sys-color-outline-variant);
+}
+
+.export-actions .form-help {
+  flex: 1 1 240px;
+}
+
+.export-options {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.export-options .select-row {
+  max-width: 340px;
+}
+
+.export-fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 12px;
+}
+
+.export-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  color: var(--md-sys-color-on-surface);
+}
+
 .disclosure {
   overflow: hidden;
   border-radius: var(--md-sys-shape-corner-large);

@@ -1,10 +1,6 @@
-/** Local file download helper. No network request is made. */
-export function downloadTextFile(
-  filename: string,
-  text: string,
-  mimeType = 'text/csv;charset=utf-8',
-): void {
-  const blob = new Blob([text], { type: mimeType });
+/** Local file download helpers. No network request is made. */
+
+export function downloadBlobFile(filename: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -14,4 +10,12 @@ export function downloadTextFile(
   anchor.click();
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function downloadTextFile(
+  filename: string,
+  text: string,
+  mimeType = 'text/csv;charset=utf-8',
+): void {
+  downloadBlobFile(filename, new Blob([text], { type: mimeType }));
 }
