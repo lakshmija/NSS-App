@@ -314,6 +314,17 @@ test('shell loads, action plans persist and the app reopens offline', async ({
     'Total incoming',
   );
 
+  // M7: the annual progress export reads the same shared plan projection as
+  // the on-screen dashboard and action-plan totals, then reports the local
+  // file as downloaded.
+  await nav.getByRole('button', { name: 'Plan' }).click();
+  const exportBox = page.getByTestId('annual-progress-export');
+  await expect(exportBox).toBeVisible();
+  await exportBox.getByRole('button', { name: 'Export PDF' }).click();
+  await expect(page.getByText(/Downloaded nss-annual-progress/)).toBeVisible({
+    timeout: 20_000,
+  });
+
   await nav.getByRole('button', { name: 'More' }).click();
   await page.locator('.link-list__item[data-route="reports"]').click();
   await expect(page.getByTestId('reports-page')).toBeVisible();
