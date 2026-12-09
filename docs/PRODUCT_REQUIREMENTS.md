@@ -1,9 +1,8 @@
 # Product Requirements - NSS Officer Desk
 
-Status: **Blueprint approved for planning; M5 student-hour calculations and
-attendance reports implemented.** Finance and PDF/Excel exports are still
-placeholders.
-Last updated: 2026-12-08.
+Status: **Blueprint approved for planning; M6 finance ledger and fundraiser
+records implemented.** PDF/Excel exports remain placeholders.
+Last updated: 2026-12-09.
 
 This document is the product source of truth. Implementation details live in
 `docs/ARCHITECTURE.md` and `docs/DOMAIN_MODEL.md`.
@@ -343,7 +342,8 @@ Do not make every descriptive field mandatory.
 
 On-screen reports implemented in M5: the student-wise activity report, the
 activity/session attendance register and the regular-meeting attendance register.
-Finance statements and export formats remain for M6-M7.
+M6 adds the financial statement and the dedicated fundraiser report. Export
+formats remain for M7.
 
 ### Filters
 

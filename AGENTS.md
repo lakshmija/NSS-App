@@ -6,12 +6,14 @@
 Officer to manage academic-year action plans, activities, students, attendance,
 hours, funds, expenses and reports on a phone.
 
-The repository has completed **M5 - Student-hour calculations and registers**
-(`0.6.0`). Stable student identities, year-specific enrolments, validated
+The repository has completed **M6 - Finance, fund categories and fundraiser
+details** (`0.7.0`). Stable student identities, year-specific enrolments, validated
 `.xlsx`/`.csv` import, subactivity-session attendance, a separate regular-meeting
-register and student-wise activity, session and meeting attendance reports are
-implemented on top of the academic years and action plans. Finance and PDF/Excel
-exports remain placeholders. The blueprint lives in:
+register, student-wise activity, session and meeting attendance reports, an
+incoming/outgoing finance ledger with audit-safe corrections, event funding
+categories, editable expense categories and optional fundraiser records are
+implemented on top of the academic years and action plans. PDF/Excel exports remain
+a placeholder. The blueprint lives in:
 
 - `docs/PRODUCT_REQUIREMENTS.md` - confirmed requirements and acceptance criteria.
 - `docs/DOMAIN_MODEL.md` - entities, relationships and calculation rules.
@@ -34,11 +36,12 @@ completion data.
   `#/more` and `#/settings`.
 - Module boundaries exist: `src/app`, `src/domain`, `src/data`, `src/shared`,
   `src/features` and `src/pwa`.
-- **Dexie 4 + IndexedDB is the data layer** (`src/data/db.ts`). Schema v5 has
-  tested v1 -> v2, v2 -> v3, v3 -> v4 and v4 -> v5 migrations. Persisted domain
-  records are the unit profile, academic years, action plans and plan definitions,
-  recorded activities and sessions, student identities and enrolments, subactivity
-  attendance, regular meetings and meeting attendance. Never put student,
+- **Dexie 4 + IndexedDB is the data layer** (`src/data/db.ts`). Schema v6 has
+  tested v1 -> v2, v2 -> v3, v3 -> v4, v4 -> v5 and v5 -> v6 migrations. Persisted
+  domain records are the unit profile, academic years, action plans and plan
+  definitions, recorded activities and sessions, student identities and enrolments,
+  subactivity attendance, regular meetings and meeting attendance, expense
+  categories, financial transactions and fundraiser details. Never put student,
   attendance, action-plan or financial records in `localStorage`; it is only for
   the theme preference.
 - `src/data/student-repository.ts` enforces trimmed, case-insensitive enrollment
@@ -48,6 +51,10 @@ completion data.
 - `src/data/attendance-repository.ts` rejects main-activity attendance, keeps
   per-session and per-meeting uniqueness, and separates meeting attendance from
   activity attendance.
+- `src/domain/finance.ts` keeps money in integer paise, derives statement and
+  fundraiser projections and never stores or labels a bank balance;
+  `src/data/finance-repository.ts` enforces positive amounts, funding inheritance,
+  immutable posted rows and reversal/replacement corrections with an audit trail.
 - `src/domain/student-hours.ts` derives per-student activity and meeting minutes
   and builds the three report projections; `src/domain/plan-progress.ts` adds
   eligible linked meetings beside session contributions and keeps session/meeting

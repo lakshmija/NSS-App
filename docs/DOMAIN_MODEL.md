@@ -1,12 +1,14 @@
 # Domain Model - NSS Officer Desk
 
-Status: **M5 student-hour calculations and attendance reports implemented.**
+Status: **M6 finance model and fundraiser records implemented.**
 The `UnitProfile`, `AcademicYear`, `ActionPlan`, `ActivityDefinition`, `Activity`,
-`Session`, `Student`, `StudentEnrollment`, `ActivityAttendance`, `Meeting` and
-`MeetingAttendance` records and the versioned Dexie schema exist. Per-student
+`Session`, `Student`, `StudentEnrollment`, `ActivityAttendance`, `Meeting`,
+`MeetingAttendance`, `ExpenseCategory`, `FinancialTransaction` and
+`FundraiserDetail` records and the versioned Dexie schema exist. Per-student
 activity and meeting hours plus the student/session/meeting report projections are
-implemented in `src/domain/student-hours.ts`; finance and PDF/Excel exports remain
-the design target for M6-M8.
+implemented in `src/domain/student-hours.ts`; financial statements and fundraiser
+reports are implemented in `src/domain/finance.ts`. PDF/Excel exports remain the
+design target for M7-M8.
 
 This document defines the entities, relationships, invariants and calculations
 that every feature must share. It deliberately avoids inventing NSS rules or
@@ -374,6 +376,10 @@ correction occurred.
 - No opening balance, running balance or inferred account balance is stored or
   presented.
 
+Implemented by `buildFinancialStatement`, `describeFinancialFilters` and the
+transaction types in `src/domain/finance.ts`; `src/data/finance-repository.ts`
+enforces the write rules and corrections in one IndexedDB transaction.
+
 ## 9. Fundraiser details
 
 ### `FundraiserDetail`
@@ -403,6 +409,10 @@ Rules:
   records linked to the event (including its subactivities), not from separate
   unlinked totals. This prevents double counting.
 - Expenses linked to the event are shown from the same ledger.
+
+Implemented by `buildFundraiserReport`, `fundraiserExpectedPaise` and
+`fundraiserQuantityIssue` in `src/domain/finance.ts`. The report includes session
+minutes, Present/Absent marks, linked ledger flow and the optional detail record.
 
 ## 10. Calculation rules
 

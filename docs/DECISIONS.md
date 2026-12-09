@@ -490,11 +490,43 @@ already exist in schema v5.
 - Replace the reports placeholder with a real controller and page; filters are
   held in the controller and the applied set is rendered above every report.
 
-**Consequences:** No data migration is required for M5. CSV/PDF export, the
-fundraiser report and finance statements remain for M6-M7, and the existing
-`module-placeholders` entry for finance is unchanged.
+**Consequences:** No data migration was required for M5. CSV/PDF export remains
+for M7. M6 later implemented the fundraiser report and finance statements and
+removed the finance placeholder.
 
 **Status:** Accepted and implemented in M5 (`0.6.0`).
+
+---
+
+## ADR-025 - M6 stores finance in schema v6 as an append-only ledger
+
+**Context:** M6 needs incoming/outgoing transactions, editable expense categories,
+one funding category per main event and optional fundraiser details without
+introducing a stored or authoritative account balance.
+
+**Decision:**
+
+- Add `expenseCategories`, `financialTransactions` and `fundraiserDetails` in
+  Dexie schema v6 and add a nullable `fundingCategory` to recorded activities.
+  The v5 -> v6 upgrade assigns existing activities `null` and seeds the three
+  editable expense categories without overwriting stored rows.
+- Store every amount as a positive integer number of paise. Direction carries the
+  sign; zero and negative transaction amounts are rejected.
+- Keep posted rows immutable. `postCorrection` writes an opposite-direction
+  reversal and a replacement in one IndexedDB transaction, retaining the original
+  and recording the reason, correction date and reference on both correction rows.
+- Resolve a transaction's funding category against the linked main event or
+  subactivity. A subactivity stores no category of its own and a mismatched
+  category is rejected.
+- Derive statement and fundraiser totals in `src/domain/finance.ts`. Fundraiser
+  income comes only from linked ledger rows; coupon quantities and a free-text
+  collection figure are descriptive and never become a second income source.
+- Remove the finance placeholder rather than leaving unreachable demo copy.
+
+**Consequences:** Finance data requires a migration and new repository guards.
+PDF/Excel exports of statements and fundraiser reports remain for M7.
+
+**Status:** Accepted and implemented in M6 (`0.7.0`).
 
 ---
 
