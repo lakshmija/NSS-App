@@ -23,6 +23,7 @@ import { emptyStudentImportMapping } from '../src/domain/student-import';
 import type { Student, StudentEnrollment } from '../src/domain/student';
 import type { Meeting } from '../src/domain/attendance';
 import { emptyFinancialFilters } from '../src/domain/finance';
+import { emptyBackupSnapshot } from '../src/domain/backup';
 import {
   renderActionPlan,
   type ActionPlanView,
@@ -427,6 +428,66 @@ describe('settings page', () => {
     expect(html).toContain('Share → Add to Home Screen');
     expect(html).toContain('Offline — serving the cached app shell.');
     expect(html).toContain('data-action="request-persistent-storage"');
+  });
+
+  it('renders the backup preview, counts and explicit restore choices', () => {
+    const snapshot = emptyBackupSnapshot(6, '2026-12-09T10:30:00.000Z');
+    snapshot.tables.students.push({
+      id: 'student-1',
+      enrollmentNumber: 'NSS-001',
+      normalizedEnrollmentNumber: 'NSS-001',
+      applicationNumber: '',
+      name: 'Anita Example',
+      phone: '',
+      dateOfBirth: null,
+      gender: '',
+      bloodType: '',
+      nssEnrollmentDate: null,
+      createdAt: '2026-12-07T10:00:00.000Z',
+      updatedAt: '2026-12-07T10:00:00.000Z',
+    });
+    const html = renderSettings({
+      profile,
+      profileError: null,
+      fieldErrors: {},
+      saving: false,
+      saved: false,
+      themeMode: 'system',
+      installed: false,
+      canInstall: false,
+      isIos: false,
+      version: '1.0.0',
+      online: true,
+      offlineReady: true,
+      swRegistered: true,
+      storage,
+      storageRequesting: false,
+      backup: {
+        busy: false,
+        status: {
+          tone: 'info',
+          message: 'Backup file accepted. Review the preview and confirm before restoring.',
+        },
+        preview: {
+          fileName: 'nss-officer-backup-2026-12-09.json',
+          snapshot,
+          counts: { students: 1 },
+          integrityErrors: [],
+        },
+      },
+    });
+
+    expect(html).toContain('Backup and restore');
+    expect(html).toContain('id="backup-file-input"');
+    expect(html).toContain('for="backup-file-input"');
+    expect(html).toContain('data-action="create-backup"');
+    expect(html).toContain('data-testid="backup-preview"');
+    expect(html).toContain('nss-officer-backup-2026-12-09.json');
+    expect(html).toContain('Students 1');
+    expect(html).toContain('data-action="restore-mode-replace"');
+    expect(html).toContain('data-action="restore-mode-merge"');
+    expect(html).toContain('data-action="restore-cancel"');
+    expect(html).toContain('Backup file accepted');
   });
 });
 

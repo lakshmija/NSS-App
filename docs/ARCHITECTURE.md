@@ -1,11 +1,12 @@
 # Architecture - NSS Officer Desk
 
-Status: **M7 implemented (`0.8.0`).** The app foundation, Dexie/IndexedDB data
+Status: **M8 implemented (`1.0.0`).** The app foundation, Dexie/IndexedDB data
 layer, editable unit profile, academic years, annual action plans, prescribed and
 custom plan definitions, recorded activities and sessions, students, enrolments,
 attendance, meetings, student-hour/attendance reports, the incoming/outgoing
-finance ledger, event funding categories, fundraiser records and locally
-generated PDF/Excel exports exist. No export placeholder remains.
+finance ledger, event funding categories, fundraiser records, locally generated
+PDF/Excel exports and validated local backup/restore exist. No export placeholder
+remains.
 
 ## 1. Goals and constraints
 
@@ -182,6 +183,25 @@ show a success state for an uncommitted change.
 - Show storage usage where useful.
 - Manual backup/restore is the recovery path; there is no cloud copy.
 
+### Backup and restore
+
+- `src/domain/backup.ts` defines the versioned snapshot envelope, table order,
+  preview counts and pure integrity rules (references, duplicate ids, unique
+  student/enrolment/attendance/category keys and one active year).
+- `src/data/schemas.ts` validates every backup table with the same strict Zod
+  schemas used at the repository boundary.
+- `src/data/backup-repository.ts` reads all domain tables inside one IndexedDB read
+  transaction, rejects a backup whose schema version is newer than the app, and
+  writes restore in one transaction. Replace clears and rewrites the tables;
+  merge writes only rows whose primary key is missing locally. A failed restore
+  rolls back and is reported as a failure.
+- `src/features/backup/backup-controller.ts` owns the preview, confirmation and
+  cancellation state. Nothing is written until the officer explicitly chooses
+  replace or merge.
+- The Settings page shows per-table preview counts, visible validation errors and
+  the final restore result. After a restore the shell reloads every controller so
+  the screens reflect the written records immediately.
+
 ## 5. Domain calculation architecture
 
 All dashboards, registers and exports call the same pure functions in
@@ -226,6 +246,8 @@ filters are printed in the output.
 - The app shell and all assets come from the local origin/cache.
 - Network status is displayed but is not a gate for reading or writing.
 - Exports are generated locally as Blob downloads.
+- Backup JSON is read from and written to local files only; restore validates it
+  before a single local transaction writes anything.
 - No background sync, push, remote logging or remote error reporting.
 - There is no runtime network request for data.
 
@@ -311,12 +333,12 @@ deploy, host, publish or configure any external service without approval.
 ## 10. Testing strategy
 
 Current reality: Vitest runs with `environment: 'node'` and covers pure helpers,
-templates, routing, storage status, the settings repository, the v1 -> v2 Dexie
-migration and the manifest. `fake-indexeddb` provides IndexedDB in Node.
+templates, routing, storage status, repositories, every Dexie migration path,
+calculator fixtures, exports and backup validation/restore with `fake-indexeddb`.
 Playwright with the installed Chrome channel covers the browser journey: shell
-load, every module route, settings persistence across reload and an offline
-reload after a successful first load. No jsdom/happy-dom DOM environment is
-configured yet.
+load, every module route, backup download/preview/merge, settings persistence
+across reload and an offline reload after a successful first load. No
+jsdom/happy-dom DOM environment is configured yet.
 
 Target:
 

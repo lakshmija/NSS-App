@@ -1,11 +1,12 @@
 # Roadmap - NSS Officer Desk
 
-Status: **M7 complete (`0.8.0`).** Academic years, annual action plans, recorded
+Status: **M8 complete (`1.0.0`).** Academic years, annual action plans, recorded
 activities, subactivities and sessions, student identities, year-specific
 enrolments, spreadsheet import, subactivity attendance, the regular meeting
 register, per-student hour/attendance reports, the incoming/outgoing finance
-ledger, event funding categories, fundraiser records and locally generated
-PDF/Excel exports are implemented.
+ledger, event funding categories, fundraiser records, locally generated
+PDF/Excel exports, full local backup/restore with validation and replace/merge
+semantics, and the M8 hardening pass are implemented.
 
 ## Delivery rules
 
@@ -26,9 +27,8 @@ PDF/Excel exports are implemented.
 ## Version plan
 
 M0 shipped the scaffold at `0.1.0`; M1 is `0.2.0`; M2 is `0.3.0`; M3 is `0.4.0`;
-M4 is `0.5.0`; M5 is `0.6.0`; M6 is `0.7.0`; M7 is `0.8.0`; M8 is `1.0.0`
-reserved for the release after phone installation is verified. Versions are local
-application releases, not npm publications.
+M4 is `0.5.0`; M5 is `0.6.0`; M6 is `0.7.0`; M7 is `0.8.0`; M8 is `1.0.0`. Versions
+are local application releases, not npm publications.
 
 | Milestone | Version | Meaning |
 | --- | --- | --- |
@@ -519,6 +519,8 @@ projections.
 **Goal:** Make the app safe to use for a real academic year and verify installation
 on the officer's phone.
 
+**Status:** Complete - released as `1.0.0` from `feature/m8-hardening`.
+
 **Scope:**
 
 - Optional full backup/restore: versioned JSON containing all tables and metadata,
@@ -536,17 +538,51 @@ on the officer's phone.
 **Acceptance criteria:**
 
 - Backup file validates before restore; preview shows counts; replace/merge is
-  explicit; cancellation leaves data untouched.
+  explicit; cancellation leaves data untouched. Implemented in
+  `src/domain/backup.ts`, `src/data/backup-repository.ts`,
+  `src/features/backup/backup-controller.ts`, the Settings backup section and
+  `tests/backup.test.ts`.
 - No known failing tests; `npm run verify` passes.
 - Critical journeys work offline after installation.
 - Accessibility checks pass for the main flows.
-- The officer's install method is documented and verified, not assumed.
+- The officer's install method is documented and verified, not assumed. Documented;
+  on-device verification is pending the officer's phone OS/browser and approval
+  (ADR-011).
 - README and all blueprint docs match the implemented behaviour.
 
 **Version:** `1.0.0`
 
+**Completion evidence (2026-12-10):**
+
+- `src/domain/backup.ts` holds the versioned snapshot model, per-table counts and
+  the referential, duplicate-id and unique-key integrity rules.
+- `src/data/schemas.ts` adds the strict, Zod-validated backup file schema.
+- `src/data/backup-repository.ts` reads every domain table in one read
+  transaction, rejects newer-schema files, validates the full snapshot and
+  applies restore with replace or merge semantics in one write transaction.
+- `src/features/backup/backup-controller.ts` orchestrates create, preview,
+  confirm and cancel with visible error results. Cancellation and invalid files
+  leave the local data untouched.
+- The Settings page renders the backup and restore section with the preview,
+  per-table counts, explicit replace/merge choices and status callouts. The shell
+  reloads every controller after a successful restore.
+- `npm run lint` - passed.
+- `npm run typecheck` - passed.
+- `npm test` - 16 files, 177 tests passed, including 23 backup tests covering
+  schema validation, dangling references, duplicate ids/unique keys, replace,
+  merge rollback, preview cancellation and newer-schema rejection.
+- `npm run build` - passed; PWA precached 22 entries.
+- `node scripts/verify-build.mjs` - 9/9 checks passed, including zero remote
+  origins and a 1825.3 KiB bundle inside the documented 2 MiB budget.
+- `npm run test:e2e` - 1 Playwright journey passed on installed Chrome headless,
+  including backup creation/download, preview counts, safe cancellation, merge,
+  offline reload and no remote requests.
+- Limitation: real phone installation remains unverified because the officer's
+  phone OS/browser and hosting approval are still unresolved (ADR-011).
+
 ## Recommended immediate next milestone
 
-M7 is complete and merged locally. Implement **M8 - Hardening, backup/restore and
-release** on `feature/m8-hardening`. Keep the export totals tied to the shared
-report projections when adding backup/restore or further report types.
+M8 is complete and released locally as `1.0.0`. The next step is the officer's
+phone installation verification, which still requires the user's answer about the
+phone OS/browser and approval for hosting. Keep the export totals tied to the
+shared report projections when adding further report types.

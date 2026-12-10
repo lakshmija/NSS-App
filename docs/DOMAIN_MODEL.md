@@ -1,6 +1,6 @@
 # Domain Model - NSS Officer Desk
 
-Status: **M7 implemented (`0.8.0`).** The `UnitProfile`, `AcademicYear`, `ActionPlan`,
+Status: **M8 implemented (`1.0.0`).** The `UnitProfile`, `AcademicYear`, `ActionPlan`,
 `ActivityDefinition`, `Activity`, `Session`, `Student`, `StudentEnrollment`,
 `ActivityAttendance`, `Meeting`, `MeetingAttendance`, `ExpenseCategory`,
 `FinancialTransaction` and `FundraiserDetail` records and the versioned Dexie
@@ -8,7 +8,9 @@ schema exist. Per-student activity and meeting hours plus the student/session/
 meeting report projections are implemented in `src/domain/student-hours.ts`;
 financial statements and fundraiser reports are implemented in
 `src/domain/finance.ts`. The M7 PDF and Excel exports of those projections are
-implemented in `src/features/exports/` on top of the same domain functions.
+implemented in `src/features/exports/` on top of the same domain functions. M8
+adds a versioned backup snapshot over every table with referential and uniqueness
+validation before restore.
 
 This document defines the entities, relationships, invariants and calculations
 that every feature must share. It deliberately avoids inventing NSS rules or
@@ -560,3 +562,29 @@ Validate at every boundary:
 
 Use Zod (or an equivalent runtime validator) for unknown input. TypeScript types
 alone are not validation.
+
+### Backup snapshot
+
+A backup is a versioned JSON envelope (`app`, `version`, `exportedAt`,
+`schemaVersion`, `tables`) containing every domain table listed in section 2. It
+is not a second data model: restore writes the same records back into the same
+tables. Before restore, the file must pass the strict table schemas and these
+integrity checks:
+
+- every foreign key resolves to a row in the snapshot;
+- no table has duplicate primary ids;
+- student enrollment numbers, one-enrolment-per-student-per-year, session and
+  meeting attendance pairs, expense-category names and fundraiser main-activity
+  links are unique;
+- at most one academic year is active;
+- an action plan has one academic year and each year has one plan;
+- attendance never targets a main-activity session;
+- a child activity has no child of its own;
+- a financial correction references its original row;
+- a fundraiser detail links a main activity, not a subactivity.
+
+Replace and merge are explicit. Replace rewrites the local tables; merge writes
+only rows whose primary key is missing locally. Either mode runs in one
+transaction, so a validation or storage failure leaves the existing database
+unchanged. A backup whose `schemaVersion` is newer than the running app is
+rejected rather than partially applied.

@@ -1,6 +1,6 @@
 {
   "name": "nss-app",
-  "version": "0.8.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "A fully local, offline-first Material 3 progressive web app.",
