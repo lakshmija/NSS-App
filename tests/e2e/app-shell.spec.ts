@@ -166,12 +166,13 @@ test('shell loads, action plans persist and the app reopens offline', async ({
 
   await nav.getByRole('button', { name: 'Activities' }).click();
   await expect(page.getByTestId('activities-page')).toBeVisible();
-  await expect(
-    page.getByRole('heading', { name: 'Activities' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Activities' })).toBeVisible();
+  // The activities page lists activities only: sessions never appear in detail here.
   await expect(
     page.getByRole('heading', { name: 'Sessions' }),
-  ).toBeVisible();
+  ).toHaveCount(0);
+  await expect(page.getByTestId('activity-session-row')).toHaveCount(0);
+  await expect(page.getByTestId('start-add-session')).toHaveCount(0);
 
   await page.getByTestId('start-add-activity').click();
   await expect(
@@ -185,16 +186,20 @@ test('shell loads, action plans persist and the app reopens offline', async ({
   );
   await page.getByTestId('save-activity').click();
   await expect(page.locator('[data-plan-status]')).toContainText(
-    'Activity recorded. Add its first session below.',
+    'Activity recorded. Add its first session.',
   );
-  await expect(
-    page.getByTestId('activity-row').filter({ hasText: 'Health Camp' }),
-  ).toBeVisible();
+  // Creating an activity opens its dedicated edit page, generated from the
+  // stored activity, with its (scoped) add-session form already open.
+  const activityEditPage = page.getByTestId('activity-edit-page');
+  await expect(activityEditPage).toBeVisible();
+  await expect(activityEditPage).toContainText('Health Camp');
+  await expect(page.getByTestId('activity-row')).toHaveCount(0);
 
-  // Adding an activity opens its add-session form. The session carries a
-  // description and is the unit attendance is marked against.
+  // The session is added inside this activity. It carries a description and is
+  // the unit attendance is marked against.
   const addSessionForm = page.locator('form[data-plan-form="save-session"]');
   await expect(addSessionForm).toBeVisible();
+  await expect(page.locator('#session-activity')).toHaveCount(0);
   await addSessionForm
     .locator('md-outlined-text-field[name="sessionDate"] input')
     .fill('2027-09-12');
@@ -206,10 +211,32 @@ test('shell loads, action plans persist and the app reopens offline', async ({
     .fill('Cleared the canal bank');
   await addSessionForm.getByRole('button', { name: 'Save session' }).click();
   await expect(page.locator('[data-plan-status]')).toContainText('Session saved.');
+  // Saving stays inside the activity's edit page, where the session is detailed.
+  await expect(activityEditPage).toBeVisible();
   const activitySessionRow = page.getByTestId('activity-session-row');
   await expect(activitySessionRow).toContainText('2 h');
   await expect(activitySessionRow).toContainText('Cleared the canal bank');
-  await expect(activitySessionRow).toContainText('Health Camp');
+
+  // Back on the activities list the activity shows only a preview: its type and
+  // session count — no session detail and no session forms.
+  await page.getByTestId('back-to-activities').click();
+  await expect(page.getByTestId('activity-list')).toBeVisible();
+  const healthCampRow = page
+    .getByTestId('activity-row')
+    .filter({ hasText: 'Health Camp' });
+  await expect(healthCampRow).toBeVisible();
+  await expect(healthCampRow.getByTestId('activity-preview')).toContainText(
+    'Community Service · 1 session · 2 h',
+  );
+  await expect(page.getByTestId('activity-session-row')).toHaveCount(0);
+  await expect(page.getByText('Cleared the canal bank')).toHaveCount(0);
+
+  // Editing the activity reopens its dedicated page with the session in detail.
+  await healthCampRow.getByTestId('open-activity').click();
+  await expect(activityEditPage).toBeVisible();
+  await expect(page.getByTestId('activity-session-row')).toContainText(
+    'Cleared the canal bank',
+  );
 
   await nav.getByRole('button', { name: 'More' }).click();
   await page.locator('.link-list__item[data-route="students"]').click();

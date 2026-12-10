@@ -226,6 +226,14 @@ Implemented in M2:
 - Full regression suite with the existing migration, calculator and export
   coverage still passing.
 
+## Implemented after M8 (activity-led sessions)
+
+- The Activities page lists activities only, each with a preview of its
+  activity type, number of sessions and recorded hours. Opening an activity
+  shows a dedicated edit page generated from its stored record — the only
+  place its sessions appear in detail and the only place sessions are added
+  or edited (scoped to that activity). See ADR-029.
+
 ## Requirements
 
 - Node **22.12+** (see `.nvmrc`).

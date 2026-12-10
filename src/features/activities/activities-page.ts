@@ -32,6 +32,7 @@ export interface ActivitiesView {
   expenseCategories: readonly ExpenseCategory[];
   transactions: readonly FinancialTransaction[];
   editingSessionId: string | null;
+  /** Activity whose add-session form is open; only rendered inside that activity's edit page. */
   sessionActivityId: string | null;
   financeActivityId: string | null;
   financeDirection: 'incoming' | 'outgoing' | null;
@@ -41,6 +42,11 @@ export interface ActivitiesView {
   status: PlanStatusMessage | null;
   saving: boolean;
   creatingActivity: boolean;
+  /**
+   * Activity whose dedicated edit page is open, or null when the
+   * activities list is shown. The edit page is generated from this stored record
+   * and is the only place sessions appear in detail.
+   */
   editingActivityId: string | null;
   confirmingDeleteActivityId: string | null;
   archivingActivityId: string | null;
@@ -177,7 +183,7 @@ function activityForm(view: ActivitiesView, editing: Activity | null): string {
           ${icon('save', { slot: 'icon' })}
           ${view.saving ? 'Saving…' : editing ? 'Save activity' : 'Add activity'}
         </md-filled-button>
-        <md-text-button type="button" data-plan-action="${editing ? 'cancel-edit-activity' : 'cancel-add-activity'}">
+        <md-text-button type="button" data-plan-action="${editing ? 'back-to-activities' : 'cancel-add-activity'}">
           Cancel
         </md-text-button>
       </div>
@@ -324,11 +330,16 @@ function sessionEditor(view: ActivitiesView, session: ActivitySession): string {
   `;
 }
 
-function sessionRow(view: ActivitiesView, session: ActivitySession): string {
-  const activity = view.activities.find(
-    (item) => item.id === session.activityId,
-  );
-  const editable = view.selectedYear?.status === 'active';
+/**
+ * One session of the activity whose edit page is open. Sessions are members
+ * of an activity, so this detail row is only ever rendered inside that
+ * activity's dedicated edit page — never in the activities list.
+ */
+function sessionRow(
+  view: ActivitiesView,
+  session: ActivitySession,
+  editable: boolean,
+): string {
   const editing = view.editingSessionId === session.id;
   const rows = financeRowsForSession(view, session.id);
   const hasMoney = rows.length > 0;
@@ -336,12 +347,10 @@ function sessionRow(view: ActivitiesView, session: ActivitySession): string {
   return `
     <article class="definition-card session-row" data-testid="activity-session-row" data-session-id="${session.id}">
       <div class="definition-card__head">
-        <span class="badge badge--muted">${formatDateOnly(session.date)}</span>
-        <span class="badge">${activity ? ACTIVITY_TYPE_LABELS[activity.activityType] : 'Activity'}</span>
         <span class="badge badge--muted">${formatMinutesAsHours(session.minutes)}</span>
         ${hasMoney ? `<span class="badge badge--active">${icon('payments', 'icon--sm')} Money</span>` : ''}
       </div>
-      <h3 class="definition-card__title">${escapeHtml(activity?.name ?? 'Unknown activity')}</h3>
+      <h3 class="definition-card__title">${formatDateOnly(session.date)}</h3>
       <p class="definition-card__body">
         ${session.description ? escapeHtml(session.description) : 'No description'}
       </p>
@@ -381,21 +390,16 @@ function sessionRow(view: ActivitiesView, session: ActivitySession): string {
   `;
 }
 
-function addSessionForm(view: ActivitiesView): string {
-  const activityId =
-    view.sessionActivityId ?? view.activities[0]?.id ?? '';
+/**
+ * Add-session form for one specific activity. There is deliberately no
+ * activity picker: the session is being added inside the activity that is
+ * already open, so the owning activity is fixed by the form's
+ * `data-activity-id`.
+ */
+function addSessionForm(view: ActivitiesView, activity: Activity): string {
   return `
-    <form class="stack-form" data-plan-form="save-session" data-activity-id="${activityId}" novalidate>
-      <h3 class="form-title">Add session</h3>
-      <label class="field-label" for="session-activity">Activity</label>
-      <select class="select-field" id="session-activity" name="activityId">
-        ${view.activities
-          .map(
-            (activity) =>
-              `<option value="${activity.id}" ${activity.id === activityId ? 'selected' : ''}>${escapeHtml(activity.name)} · ${ACTIVITY_TYPE_LABELS[activity.activityType]}</option>`,
-          )
-          .join('')}
-      </select>
+    <form class="stack-form" data-plan-form="save-session" data-activity-id="${activity.id}" novalidate>
+      <h3 class="form-title">Add session to ${escapeHtml(activity.name)}</h3>
       ${field('sessionDate', 'Session date', '', {
         type: 'date',
         required: true,
@@ -468,32 +472,40 @@ function activityFinanceForm(view: ActivitiesView, activity: Activity): string {
   `;
 }
 
-export function renderActivities(view: ActivitiesView): string {
-  const planActivities = view.activities ?? [];
-  const sortedSessions = (view.sessions ?? [])
+function sessionsForActivity(
+  view: ActivitiesView,
+  activityId: string,
+): ActivitySession[] {
+  return (view.sessions ?? [])
+    .filter((session) => session.activityId === activityId)
     .slice()
     .sort((left, right) => {
       if (left.date !== right.date) return right.date.localeCompare(left.date);
       return right.createdAt.localeCompare(left.createdAt);
     });
-  const totalMinutes = sortedSessions.reduce(
-    (sum, session) => sum + session.minutes,
-    0,
-  );
-  const activeYear = view.selectedYear?.status === 'active';
-  const editing = view.editingActivityId
-    ? planActivities.find((activity) => activity.id === view.editingActivityId) ??
-      null
-    : null;
-  const showActivityForm = activeYear && (view.creatingActivity || editing !== null);
+}
 
+/**
+ * One-line preview for the activities list: the activity's type, how many
+ * sessions it has and their total hours. Individual session
+ * dates/descriptions are detail and stay on the activity's edit page.
+ */
+function activityPreview(
+  view: ActivitiesView,
+  activity: Activity,
+): { count: number; minutes: number; support: string } {
+  const sessions = sessionsForActivity(view, activity.id);
+  const minutes = sessions.reduce((sum, session) => sum + session.minutes, 0);
+  const archived = activity.status === 'archived';
+  return {
+    count: sessions.length,
+    minutes,
+    support: `${ACTIVITY_TYPE_LABELS[activity.activityType]} · ${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'} · ${formatMinutesAsHours(minutes)}${archived ? ' · archived' : ''}`,
+  };
+}
+
+function pageAlerts(view: ActivitiesView): string {
   return `
-    <div class="page page--activities" data-testid="activities-page">
-      <header class="page-heading">
-        <h1 class="page-heading__title">Activities</h1>
-        <span class="badge">${sortedSessions.length} ${sortedSessions.length === 1 ? 'session' : 'sessions'}</span>
-      </header>
-
       ${statusCallout(view.status)}
       ${
         view.loadError
@@ -507,10 +519,34 @@ export function renderActivities(view: ActivitiesView): string {
           : ''
       }
       ${view.loading ? `<p class="form-help" role="status">Loading activities…</p>` : ''}
+  `;
+}
 
-      <section class="section" aria-labelledby="activities-year-heading">
+function deleteActivityConfirm(view: ActivitiesView, activity: Activity): string {
+  if (view.confirmingDeleteActivityId !== activity.id) return '';
+  return `
+    <div class="confirm-card" role="alert">
+      <p class="confirm-card__text">
+        Delete ${escapeHtml(activity.name)} and its sessions? Recorded attendance and money for those sessions are removed too.
+      </p>
+      <div class="confirm-card__actions">
+        <md-filled-button class="button-danger" data-plan-action="confirm-delete-activity" data-activity-id="${activity.id}">
+          Delete activity
+        </md-filled-button>
+        <md-text-button data-plan-action="cancel-delete-activity">Cancel</md-text-button>
+      </div>
+    </div>`;
+}
+
+function yearSection(
+  view: ActivitiesView,
+  totalMinutes: number,
+  headingId: string,
+): string {
+  return `
+      <section class="section" aria-labelledby="${headingId}">
         <div class="section__header">
-          <h2 class="section__title" id="activities-year-heading">Academic year</h2>
+          <h2 class="section__title" id="${headingId}">Academic year</h2>
           <span class="section__meta">${formatMinutesAsHours(totalMinutes)} recorded</span>
         </div>
         ${
@@ -534,13 +570,163 @@ export function renderActivities(view: ActivitiesView): string {
               </div>`
         }
       </section>
+  `;
+}
+
+/**
+ * Dedicated edit page for one activity, generated from the stored activity
+ * record already in the view. This is the only place its sessions appear in
+ * detail and the only place sessions can be added or edited: a session is a
+ * member of this activity, so the add/edit forms are scoped to it here.
+ */
+function renderActivityDetail(
+  view: ActivitiesView,
+  activity: Activity,
+  activeYear: boolean,
+): string {
+  const editable = activeYear && activity.status === 'active';
+  const sessions = sessionsForActivity(view, activity.id);
+  const minutes = sessions.reduce((sum, session) => sum + session.minutes, 0);
+  const financeOpen = view.financeActivityId === activity.id;
+  const addSessionOpen = editable && view.sessionActivityId === activity.id;
+
+  return `
+    <div class="page page--activities" data-testid="activities-page">
+      <section data-testid="activity-edit-page" data-activity-id="${activity.id}">
+        <md-text-button data-plan-action="back-to-activities" data-testid="back-to-activities">
+          ${icon('arrowBack', { slot: 'icon' })} Back to activities
+        </md-text-button>
+
+        <header class="page-heading">
+          <h1 class="page-heading__title">${escapeHtml(activity.name)}</h1>
+          <span class="badge">${ACTIVITY_TYPE_LABELS[activity.activityType]}</span>
+        </header>
+        <p class="section__meta">${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'} · ${formatMinutesAsHours(minutes)} recorded for this activity</p>
+
+        ${pageAlerts(view)}
+        ${
+          !activeYear
+            ? `<div class="callout callout--info" role="status">
+                <span class="callout__icon">${icon('info')}</span>
+                <p class="callout__body">This academic year is archived, so this activity and its sessions are read-only history.</p>
+              </div>`
+            : ''
+        }
+
+        ${
+          editable
+            ? activityForm(view, activity)
+            : `<section class="section" aria-labelledby="activity-summary-heading">
+                <div class="section__header">
+                  <h2 class="section__title" id="activity-summary-heading">Activity details</h2>
+                  <span class="section__meta">${activity.status === 'archived' ? 'archived' : 'read-only'}</span>
+                </div>
+                <p class="definition-card__body">${activity.description ? escapeHtml(activity.description) : 'No description'}</p>
+               ${
+                  activity.targetMinutes !== null
+                    ? `<p class="section__meta">Target ${formatMinutesAsHours(activity.targetMinutes)}</p>`
+                    : ''
+                }
+              </section>`
+        }
+
+        ${
+          editable
+            ? `<div class="form-actions">
+                ${
+                  financeOpen
+                    ? ''
+                    : `<md-outlined-button data-plan-action="start-activity-finance" data-activity-id="${activity.id}" data-finance-direction="outgoing" data-testid="start-activity-finance">
+                         ${icon('payments', { slot: 'icon' })} Add money to this activity
+                       </md-outlined-button>`
+                }
+                <md-text-button class="button-danger" data-plan-action="start-delete-activity" data-activity-id="${activity.id}">
+                  ${icon('delete', { slot: 'icon' })} Delete activity
+                </md-text-button>
+              </div>
+              ${deleteActivityConfirm(view, activity)}
+              ${activityFinanceForm(view, activity)}`
+            : ''
+        }
+
+        <section class="section" aria-labelledby="activity-sessions-heading">
+          <div class="section__header">
+            <div>
+              <h2 class="section__title" id="activity-sessions-heading">Sessions</h2>
+              <span class="section__meta">${sessions.length} recorded</span>
+            </div>
+            ${
+              editable && !addSessionOpen
+                ? `<md-filled-button data-plan-action="start-add-session" data-activity-id="${activity.id}" data-testid="start-add-session">
+                     ${icon('add', { slot: 'icon' })} Add session
+                   </md-filled-button>`
+                : ''
+            }
+          </div>
+          ${addSessionOpen ? addSessionForm(view, activity) : ''}
+          ${
+            sessions.length === 0
+              ? `<div class="empty-inline" data-testid="sessions-empty">${editable ? 'No sessions recorded for this activity yet. Add a session to begin.' : 'No sessions recorded for this activity.'}</div>`
+              : `<div class="definition-list">${sessions.map((session) => sessionRow(view, session, editable)).join('')}</div>`
+          }
+        </section>
+      </section>
+    </div>
+  `;
+}
+
+export function renderActivities(view: ActivitiesView): string {
+  const planActivities = view.activities ?? [];
+  const sortedSessions = (view.sessions ?? [])
+    .slice()
+    .sort((left, right) => {
+      if (left.date !== right.date) return right.date.localeCompare(left.date);
+      return right.createdAt.localeCompare(left.createdAt);
+    });
+  const totalMinutes = sortedSessions.reduce(
+    (sum, session) => sum + session.minutes,
+    0,
+  );
+  const activeYear = view.selectedYear?.status === 'active';
+  // An open activity (editingActivityId) gets its dedicated edit page; a
+  // stale id (activity deleted, or another year selected) falls back to
+  // the list.
+  const openActivity = view.editingActivityId
+    ? planActivities.find((activity) => activity.id === view.editingActivityId) ??
+      null
+    : null;
+  if (openActivity) {
+    return renderActivityDetail(view, openActivity, activeYear);
+  }
+  const showActivityForm = activeYear && view.creatingActivity;
+
+  return `
+    <div class="page page--activities" data-testid="activities-page">
+      <header class="page-heading">
+        <h1 class="page-heading__title">Activities</h1>
+        <span class="badge">${sortedSessions.length} ${sortedSessions.length === 1 ? 'session' : 'sessions'}</span>
+      </header>
+      <p class="section__lead">Open an activity to see and edit its sessions.</p>
+
+      ${statusCallout(view.status)}
+      ${
+        view.loadError
+          ? `<div class="callout callout--error" role="alert">
+              <span class="callout__icon">${icon('error')}</span>
+              <div>
+                <p class="callout__title">Activity data could not be read</p>
+                <p class="callout__body">${escapeHtml(view.loadError)}</p>
+              </div>
+            </div>`
+          : ''
+      }
+      ${view.loading ? `<p class="form-help" role="status">Loading activities…</p>` : ''}
+
+      ${yearSection(view, totalMinutes, 'activities-year-heading')}
 
       ${
-        activeYear && view.selectedPlan
+        activeYear && view.selectedPlan && !view.creatingActivity
           ? `<div class="form-actions">
-              <md-filled-button data-plan-action="start-add-session" data-testid="start-add-session">
-                ${icon('add', { slot: 'icon' })} Add session
-              </md-filled-button>
               <md-outlined-button data-plan-action="start-add-activity" data-testid="start-add-activity">
                 ${icon('eventAvailable', { slot: 'icon' })} New activity
               </md-outlined-button>
@@ -548,103 +734,47 @@ export function renderActivities(view: ActivitiesView): string {
           : ''
       }
 
-      ${showActivityForm ? activityForm(view, editing) : ''}
-      ${editing ? activityFinanceForm(view, editing) : ''}
-      ${
-        view.financeActivityId && !editing
-          ? (() => {
-              const activity = planActivities.find(
-                (item) => item.id === view.financeActivityId,
-              );
-              return activity ? activityFinanceForm(view, activity) : '';
-            })()
-          : ''
-      }
-
-      ${
-        activeYear && view.selectedPlan && view.sessionActivityId !== null
-          ? addSessionForm(view)
-          : ''
-      }
-
-      <section class="section" aria-labelledby="session-register-heading">
-        <div class="section__header">
-          <div>
-            <h2 class="section__title" id="session-register-heading">Sessions</h2>
-            <span class="section__meta">${sortedSessions.length} recorded</span>
-          </div>
-          ${
-            planActivities.length > 0
-              ? `<md-text-button data-plan-action="start-add-activity">${icon('add', { slot: 'icon' })} New activity</md-text-button>`
-              : ''
-          }
-        </div>
-        ${
-          sortedSessions.length === 0
-            ? `<div class="empty-inline" data-testid="sessions-empty">No sessions recorded yet. Add a session to begin.</div>`
-            : `<div class="definition-list">${sortedSessions.map((session) => sessionRow(view, session)).join('')}</div>`
-        }
-      </section>
+      ${showActivityForm ? activityForm(view, null) : ''}
 
       ${
         planActivities.length > 0
           ? `<section class="section" aria-labelledby="activity-list-heading">
               <div class="section__header">
-                <h2 class="section__title" id="activity-list-heading">Activity list</h2>
+                <h2 class="section__title" id="activity-list-heading">All activities</h2>
                 <span class="section__meta">${planActivities.length} ${planActivities.length === 1 ? 'activity' : 'activities'}</span>
               </div>
-              <div class="link-list">
+              <div class="link-list" data-testid="activity-list">
                 ${planActivities
                   .slice()
                   .sort((left, right) => left.sortOrder - right.sortOrder)
                   .map((activity) => {
-                    const rows = (view.sessions ?? []).filter(
-                      (session) => session.activityId === activity.id,
-                    );
-                    const archived = activity.status === 'archived';
+                    const preview = activityPreview(view, activity);
                     const canEdit =
-                      !archived && view.selectedYear?.status === 'active';
+                      activity.status !== 'archived' &&
+                      view.selectedYear?.status === 'active';
                     return `<div class="link-list__item link-list__item--static" data-testid="activity-row">
                       <span class="link-list__icon">${icon('eventAvailable')}</span>
                       <span class="link-list__text">
                         <span class="link-list__title">${escapeHtml(activity.name)}</span>
-                        <span class="link-list__support">
-                          ${ACTIVITY_TYPE_LABELS[activity.activityType]} · ${rows.length} ${rows.length === 1 ? 'session' : 'sessions'}
-                          ${archived ? ' · archived' : ''}
-                        </span>
+                        <span class="link-list__support" data-testid="activity-preview">${escapeHtml(preview.support)}</span>
                       </span>
+                      <md-text-button data-plan-action="start-edit-activity" data-activity-id="${activity.id}" data-testid="open-activity">${canEdit ? 'Edit' : 'View'}</md-text-button>
                       ${
                         canEdit
-                          ? `<md-text-button data-plan-action="start-edit-activity" data-activity-id="${activity.id}">Edit</md-text-button>
-                             <md-text-button data-plan-action="start-activity-finance" data-activity-id="${activity.id}" data-finance-direction="outgoing">Money</md-text-button>
-                             <md-text-button class="button-danger" data-plan-action="start-delete-activity" data-activity-id="${activity.id}">Delete</md-text-button>`
+                          ? `<md-text-button class="button-danger" data-plan-action="start-delete-activity" data-activity-id="${activity.id}">Delete</md-text-button>`
                           : ''
                       }
                     </div>
-                    ${
-                      view.confirmingDeleteActivityId === activity.id
-                        ? `<div class="confirm-card" role="alert">
-                            <p class="confirm-card__text">
-                              Delete ${escapeHtml(activity.name)} and its sessions? Recorded attendance and money for those sessions are removed too.
-                            </p>
-                            <div class="confirm-card__actions">
-                              <md-filled-button class="button-danger" data-plan-action="confirm-delete-activity" data-activity-id="${activity.id}">
-                                Delete activity
-                              </md-filled-button>
-                              <md-text-button data-plan-action="cancel-delete-activity">Cancel</md-text-button>
-                            </div>
-                          </div>`
-                        : ''
-                    }`;
+                    ${deleteActivityConfirm(view, activity)}`;
                   })
                   .join('')}
               </div>
             </section>`
-          : `<div class="empty-inline">No activities yet. Add one, then add its sessions.</div>`
+          : `<div class="empty-inline" data-testid="activities-empty">No activities yet. Add an activity, then add its sessions inside it.</div>`
       }
 
       ${
-        planActivities.length === 0 && activeYear && view.selectedPlan
+        planActivities.length === 0 && activeYear && view.selectedPlan && !view.creatingActivity
           ? `<md-filled-button data-plan-action="start-add-activity">${icon('add', { slot: 'icon' })} Add activity</md-filled-button>`
           : ''
       }
