@@ -6,14 +6,14 @@
 Officer to manage academic-year action plans, activities, students, attendance,
 hours, funds, expenses and reports on a phone.
 
-The repository has completed **M7 - PDF/Excel exports and custom report output**
-(`0.8.0`). Stable student identities, year-specific enrolments, validated
+The repository has completed **M8 - Hardening, backup/restore and release**
+(`1.0.0`). Stable student identities, year-specific enrolments, validated
 `.xlsx`/`.csv` import, subactivity-session attendance, a separate regular-meeting
 register, student-wise activity, session and meeting attendance reports, an
 incoming/outgoing finance ledger with audit-safe corrections, event funding
-categories, editable expense categories, optional fundraiser records and locally
-generated PDF/Excel exports are implemented on top of the academic years and
-action plans. The blueprint lives in:
+categories, editable expense categories, optional fundraiser records, locally
+generated PDF/Excel exports and validated local backup/restore are implemented on
+top of the academic years and action plans. The blueprint lives in:
 
 - `docs/PRODUCT_REQUIREMENTS.md` - confirmed requirements and acceptance criteria.
 - `docs/DOMAIN_MODEL.md` - entities, relationships and calculation rules.
@@ -51,6 +51,9 @@ completion data.
 - `src/data/attendance-repository.ts` rejects main-activity attendance, keeps
   per-session and per-meeting uniqueness, and separates meeting attendance from
   activity attendance.
+- `src/data/backup-repository.ts` reads every domain table in one read transaction,
+  validates versioned backup files with Zod plus referential/uniqueness checks,
+  and restores with explicit replace or merge semantics in one write transaction.
 - `src/domain/finance.ts` keeps money in integer paise, derives statement and
   fundraiser projections and never stores or labels a bank balance;
   `src/data/finance-repository.ts` enforces positive amounts, funding inheritance,

@@ -205,7 +205,9 @@ verification is part of M8 and depends on the user's answer. M1 verified the
 production shell and offline reload on localhost with Playwright; that is not
 proof of a phone installation.
 
-**Status:** Open / blocked on user input. Localhost offline shell verified in M1.
+**Status:** Open / blocked on user input. Localhost offline shell verified in M1;
+M8 hardening and backup/restore shipped, and real phone installation is the
+remaining release step.
 
 ---
 
@@ -250,10 +252,11 @@ integrity before restore, show a preview with counts, and require an explicit
 choice between replace and merge. Never silently overwrite.
 
 **Consequences:** Restore is a deliberate, confirmed operation. Backup is not a
-substitute for automatic sync, which is out of scope. Whether backup ships in M8
-or later is unresolved.
+substitute for automatic sync, which is out of scope. Backup/restore shipped in
+M8 with the versioned format below; changing the file shape requires a new
+format version.
 
-**Status:** Proposed; optional.
+**Status:** Accepted and implemented in M8 (`1.0.0`).
 
 ---
 
@@ -557,6 +560,40 @@ size review and a new ADR.
 
 ---
 
+## ADR-027 - M8 backup is a validated versioned JSON snapshot restored by replace or merge
+
+**Context:** M8 needs a manual recovery path for browser eviction, device loss or
+profile reset without introducing cloud sync. A restore must never partially
+write a file or silently overwrite the officer's records.
+
+**Decision:**
+
+- Keep backup as a plain versioned JSON file (`app`, `version`, `exportedAt`,
+  `schemaVersion`, `tables`). It contains every domain table and no network or
+  opaque binary payload.
+- Validate the whole file with the same strict Zod schemas used for stored rows,
+  then run pure integrity checks (references, duplicate ids, unique keys, one
+  active year, depth and attendance rules). A newer database `schemaVersion` is
+  rejected until the app is updated.
+- Read the snapshot inside one IndexedDB read transaction so a concurrent write
+  cannot produce a mixed backup.
+- Require an explicit **replace** or **merge** confirmation after a preview with
+  per-table counts. Cancel clears the preview without writing. Replace clears and
+  rewrites tables; merge writes only rows whose primary key is absent. Both run in
+  one write transaction, so any failure rolls back and is shown as a failure.
+- Reload every feature controller after a successful restore so no screen shows
+  stale data.
+
+**Consequences:** The backup format is not a live sync format. Changing the table
+shape requires bumping `BACKUP_FORMAT_VERSION` and documenting the migration path.
+A backup row with a unique-key conflict in merge mode aborts the whole restore
+instead of discarding existing local records; the officer can use replace
+deliberately if they want the file's version.
+
+**Status:** Accepted and implemented in M8 (`1.0.0`).
+
+---
+
 ## Assumptions to validate with the officer
 
 1. Academic-year labels and start/end dates are supplied, not inferred from a
@@ -577,7 +614,7 @@ size review and a new ADR.
 
 - Phone OS/browser and the first installation method (ADR-011).
 - Final PDF/Excel libraries and bundle budget: **resolved in M7 by ADR-026.**
-- Backup/restore replace-vs-merge UX and whether it is required for 1.0.0
-  (ADR-014).
+- Backup/restore replace-vs-merge UX and whether it is required for 1.0.0:
+  **resolved in M8 by ADR-027; optional backup/restore shipped in `1.0.0`.**
 - Whether the current demo task feature is removed in M1 or kept as a clearly
   marked development extra. **Resolved in M1: removed, legacy key cleaned up.**

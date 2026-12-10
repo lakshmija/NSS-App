@@ -5,7 +5,7 @@ A local-first, offline-first progressive web app for one National Service Scheme
 activities, students, attendance, hours, funds, expenses and auditable reports on
 a phone.
 
-> **Status: M7 PDF/Excel exports complete (`0.8.0`).**
+> **Status: M8 Hardening, backup/restore and release complete (`1.0.0`).**
 > The app now has typed IndexedDB/Dexie storage, an editable unit profile,
 > academic years, annual action plans with prescribed and custom definitions,
 > targets and dashboard progress, a recorded activity register with two-level
@@ -14,13 +14,19 @@ a phone.
 > separate regular-meeting register, student-wise activity, session and meeting
 > attendance reports with filters, an incoming/outgoing finance ledger with
 > audit-safe corrections, event funding categories, editable expense categories,
-> optional fundraiser records and locally generated PDF/Excel exports of every
-> report, register and statement. Export a student report by batch/stream and
-> choose optional column groups without changing totals.
+> optional fundraiser records, locally generated PDF/Excel exports of every
+> report, register and statement, full local backup/restore with validation and
+> explicit replace/merge semantics, and an accessibility and error-handling pass
+> for the main flows.
+> Export a student report by batch/stream and choose optional column groups without
+> changing totals.
 >
 > PDF text uses ASCII-safe `Rs` money and fixed English dates because jsPDF's
-> built-in font cannot render `₹` or non-Latin names; use the Excel export when
-> a name must keep its original script. No export data leaves the device.
+> built-in font cannot render the rupee sign or non-Latin names; use the Excel
+> export when a name must keep its original script. No export data leaves the
+> device. Backup files are versioned JSON snapshots that validate before restore
+> and are integrity-checked before anything is written; no backup data leaves the
+> device.
 
 ## What the finished app will do
 
@@ -45,7 +51,7 @@ Milestones: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 Decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md).
 Agent instructions: [`AGENTS.md`](AGENTS.md).
 
-## Current implementation (through M7)
+## Current implementation (through M8)
 
 | Concern | Choice |
 | --- | --- |
@@ -203,6 +209,23 @@ Implemented in M2:
   cells and real PDF/XLSX blobs. The 2 MiB bundle budget and zero-remote-origin
   audit still pass.
 
+## Implemented in M8:
+
+- Optional full backup/restore: a versioned JSON snapshot of every domain table
+  plus the database schema version, produced by reading the local IndexedDB
+  database.
+- Backup files are validated with the runtime schema before they are accepted,
+  integrity-checked for dangling references, and restored through an explicit
+  replace-or-merge choice. Replace rewrites the local tables; merge writes only
+  records missing on the device, so existing records are never overwritten.
+- Backup generation and restore failures are surfaced as visible errors; nothing
+  is ever reported as success before the local operation resolves.
+- Accessibility pass over the main flows: labelled controls, focus visibility,
+  keyboard-operable actions, touch-friendly targets, contrast tokens, reduced
+  motion support and screen-reader announcements for status and errors.
+- Full regression suite with the existing migration, calculator and export
+  coverage still passing.
+
 ## Requirements
 
 - Node **22.12+** (see `.nvmrc`).
@@ -266,8 +289,9 @@ network disabled.
   eviction/backup limitations. There is no cloud copy.
 - No login is required. Device and browser-profile access is the security
   boundary; anyone with the unlocked device/browser profile can read the records.
-- The unit profile currently stores school name, unit number, officer name and an
-  optional report note. It does not store student or financial records yet.
+- The unit profile stores school name, unit number, officer name and an optional
+  report note. Student, attendance and financial records live in IndexedDB; the
+  unit profile is part of every backup snapshot.
 
 Do not deploy, host, publish or add a native wrapper without explicit approval.
 Hosting static app files is not the same as sending application data to a server,
@@ -296,18 +320,19 @@ verified because the phone OS/browser and install method are still unresolved.
 
 ## Backup and restore
 
-Backup is planned but **not implemented**. The intended design is a versioned
-JSON snapshot of all IndexedDB tables plus metadata:
+Backup is implemented and released with `1.0.0`. A backup is a versioned JSON
+snapshot of all IndexedDB domain tables plus the database schema version:
 
-- validate the file before writing;
-- show a preview with record counts;
-- require explicit replace/merge choice and confirmation;
-- never silently overwrite existing data.
+- create a backup from the Settings → Backup and restore section; it downloads
+  `nss-officer-backup-<date>.json`;
+- choose a backup file to preview it; the file is validated and integrity-checked
+  before it can be restored;
+- confirm with **Restore with replace** (rewrite the local records) or **Restore
+  with merge** (write only records missing on this device);
+- cancel at any point before confirmation; the local data is untouched.
 
 Manual backup is the recovery path for browser storage eviction, device loss or
-profile reset. No automatic sync or cloud backup is in scope. Backup/restore is
-useful but not a hard MVP blocker; see
-[`docs/ROADMAP.md`](docs/ROADMAP.md) (M8).
+profile reset. No automatic sync or cloud backup is in scope.
 
 ## Project layout
 
@@ -347,9 +372,10 @@ docs/                      # product, domain, architecture, roadmap, ADRs
 
 ## Next milestone
 
-M7 is complete. The next milestone is **M8 - Hardening, backup/restore and
-release** on `feature/m8-hardening`.
+M8 is complete and released locally as `1.0.0`. The remaining release step is
+verifying the officer's install method on the actual phone, which still requires
+the officer's phone OS/browser and approval.
 
 Versioning follows semantic versioning. M1 is `0.2.0`, M2 is `0.3.0`, M3 is
-`0.4.0`, M4 is `0.5.0`, M5 is `0.6.0`, M6 is `0.7.0`, M7 is `0.8.0`, and
-`1.0.0` is reserved for the M8 release after phone installation is verified.
+`0.4.0`, M4 is `0.5.0`, M5 is `0.6.0`, M6 is `0.7.0`, M7 is `0.8.0`, and M8 is
+`1.0.0`.

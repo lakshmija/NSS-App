@@ -1,9 +1,11 @@
 # Product Requirements - NSS Officer Desk
 
-Status: **Blueprint approved for planning; M7 PDF/Excel exports and custom report
-output implemented (`0.8.0`).** All required reports, registers, statements and
-the fundraiser report now have locally generated PDF and Excel exports.
-Last updated: 2026-12-09.
+Status: **Blueprint approved; M8 hardening, backup/restore and release
+implemented (`1.0.0`).** All required reports, registers, statements and the
+fundraiser report have locally generated PDF and Excel exports. Local backup and
+restore with validated replace/merge semantics are implemented; phone
+installation remains the only unresolved release check.
+Last updated: 2026-12-10.
 
 This document is the product source of truth. Implementation details live in
 `docs/ARCHITECTURE.md` and `docs/DOMAIN_MODEL.md`.
@@ -446,4 +448,4 @@ one.
    definitions and targets?
 4. Which optional fundraiser fields are actually used by the officer?
 5. Should backup/restore ship in M8 or later? It is useful but not a hard MVP
-   blocker.
+   blocker. **Resolved in M8: optional full backup/restore shipped in `1.0.0`.**
