@@ -28,7 +28,7 @@ import type { Student, StudentEnrollment } from '../domain/student';
 import type { UnitProfile } from '../domain/settings';
 
 export const DATABASE_NAME = 'nss-officer-desk';
-export const CURRENT_SCHEMA_VERSION = 6;
+export const CURRENT_SCHEMA_VERSION = 7;
 
 export interface MetaRow {
   key: string;
@@ -202,6 +202,54 @@ export class NssDatabase extends Dexie {
         await transaction.table<MetaRow>('meta').put({
           key: 'schemaVersion',
           value: '6',
+          updatedAt: now,
+        });
+      });
+
+    // v7 - session descriptions and optional session-linked finance. Existing
+    // sessions and ledger rows stay valid with an empty description or a null
+    // session link.
+    this.version(7)
+      .stores({
+        settings: 'id, updatedAt',
+        meta: 'key',
+        academicYears: 'id, status, startDate, endDate, label',
+        actionPlans: 'id, &academicYearId, copiedFromPlanId',
+        activityDefinitions:
+          'id, actionPlanId, activityType, source, prescribedKey, [actionPlanId+prescribedKey], sortOrder',
+        activities:
+          'id, actionPlanId, [actionPlanId+parentActivityId], parentActivityId, definitionId, activityType, status, source, prescribedKey, fundingCategory, sortOrder',
+        activitySessions: 'id, activityId, date',
+        students: 'id, &normalizedEnrollmentNumber, name, createdAt',
+        studentEnrollments:
+          'id, studentId, academicYearId, &[studentId+academicYearId], [academicYearId+status], batchLabel, status',
+        activityAttendance:
+          'id, sessionId, studentId, &[sessionId+studentId], status',
+        meetings: 'id, academicYearId, date, linkedActivityId, linkedSessionId',
+        meetingAttendance:
+          'id, meetingId, studentId, &[meetingId+studentId], status',
+        expenseCategories: 'id, &normalizedName, active',
+        financialTransactions:
+          'id, academicYearId, transactionDate, direction, fundingCategory, activityId, sessionId, kind, reversesTransactionId, replacementForTransactionId, [academicYearId+transactionDate]',
+        fundraiserDetails: 'id, &mainActivityId',
+      })
+      .upgrade(async (transaction) => {
+        const now = new Date().toISOString();
+        await transaction
+          .table<ActivitySession>('activitySessions')
+          .toCollection()
+          .modify((session) => {
+            session.description = session.description ?? '';
+          });
+        await transaction
+          .table<FinancialTransaction>('financialTransactions')
+          .toCollection()
+          .modify((transactionRow) => {
+            transactionRow.sessionId = transactionRow.sessionId ?? null;
+          });
+        await transaction.table<MetaRow>('meta').put({
+          key: 'schemaVersion',
+          value: '7',
           updatedAt: now,
         });
       });

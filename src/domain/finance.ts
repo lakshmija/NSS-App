@@ -90,6 +90,11 @@ export interface FinancialTransaction {
   expenseCategoryId: string | null;
   /** Optional link to a main activity or subactivity. */
   activityId: string | null;
+  /**
+   * Optional link to the activity session this money belongs to. A session can
+   * carry at most one incoming fund-raised row but any number of expenses.
+   */
+  sessionId: string | null;
   description: string;
   referenceNumber: string;
   counterparty: string;
@@ -118,6 +123,7 @@ export interface FinancialTransactionInput {
   fundingCategory: FundingCategory;
   expenseCategoryId: string | null;
   activityId: string | null;
+  sessionId: string | null;
   description: string;
   referenceNumber: string;
   counterparty: string;

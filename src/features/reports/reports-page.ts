@@ -24,6 +24,34 @@ import {
 
 export type ReportsTab = 'students' | 'sessions' | 'meetings';
 
+export type ReportSection =
+  | 'progress'
+  | 'sessions'
+  | 'students'
+  | 'sessionAttendance'
+  | 'meetings'
+  | 'funds'
+  | 'expenses';
+
+export const REPORT_SECTION_LABELS: Record<ReportSection, string> = {
+  progress: 'Action plan progress',
+  sessions: 'All sessions with activity and hours',
+  students: 'Student-wise hours and attendance',
+  sessionAttendance: 'Attendance per session',
+  meetings: 'Regular meetings',
+  funds: 'Funds raised',
+  expenses: 'Expenses',
+};
+
+export const DEFAULT_REPORT_SECTIONS: readonly ReportSection[] = [
+  'progress',
+  'sessions',
+  'students',
+  'sessionAttendance',
+  'funds',
+  'expenses',
+];
+
 export interface ReportsView {
   years: readonly AcademicYear[];
   selectedYear: AcademicYear | null;
@@ -35,6 +63,7 @@ export interface ReportsView {
   roster: readonly RosterEntry[];
   streams: readonly string[];
   tab: ReportsTab;
+  sections: readonly ReportSection[];
   studentReport: StudentHoursReport;
   sessionReport: SessionAttendanceReport;
   meetingReport: MeetingAttendanceReport;
@@ -143,8 +172,7 @@ function studentReportTab(view: ReportsView): string {
           <h2 class="section__title" id="student-report-heading">Student-wise activity report</h2>
         </div>
         <div class="empty-inline" data-testid="student-report-empty">
-          No enrolled students match these filters. Student hours are derived from
-          Present attendance at subactivity sessions and eligible meetings only.
+          No enrolled students match these filters.
         </div>
       </section>
     `;
@@ -153,10 +181,7 @@ function studentReportTab(view: ReportsView): string {
   return `
     <section class="section" aria-labelledby="student-report-heading">
       <div class="section__header">
-        <div>
-          <h2 class="section__title" id="student-report-heading">Student-wise activity report</h2>
-          <span class="section__meta">Activity hours and meeting hours stay separate</span>
-        </div>
+        <h2 class="section__title" id="student-report-heading">Student-wise activity report</h2>
       </div>
       <div class="table-scroll">
         <table class="data-table" data-testid="student-report-table">
@@ -204,12 +229,6 @@ function studentReportTab(view: ReportsView): string {
           </tfoot>
         </table>
       </div>
-      <p class="form-help">
-        Activity hours come only from Present subactivity-session attendance. Meeting
-        hours require a recorded meeting duration and the explicit student-hour award.
-        These are independent totals; the app never produces a combined
-        volunteer-hours total.
-      </p>
     </section>
   `;
 }
@@ -263,8 +282,7 @@ function sessionReportTab(view: ReportsView): string {
           <h2 class="section__title" id="session-report-heading">Activity/session attendance</h2>
         </div>
         <div class="empty-inline" data-testid="session-report-empty">
-          No subactivity sessions match these filters. Attendance is recorded only
-          for subactivity sessions; a main activity never carries attendance.
+          No sessions match these filters.
         </div>
       </section>
     `;
@@ -289,17 +307,13 @@ function sessionReportTab(view: ReportsView): string {
             </div>
             <h3 class="definition-card__title">${escapeHtml(row.activity.name)}</h3>
             <p class="definition-card__support">
-              ${row.mainActivity ? `Main event: ${escapeHtml(row.mainActivity.name)}` : 'Subactivity session'}
+              ${row.session.description ? `${escapeHtml(row.session.description)} · ` : ''}${row.mainActivity && row.mainActivity.id !== row.activity.id ? `Main event: ${escapeHtml(row.mainActivity.name)}` : ''}
             </p>
             ${countBadges(row.counts)}
             ${sessionRoster(row.entries)}
           </article>`,
         )
         .join('')}
-      <p class="form-help">
-        Session attendance is unique per student and never changes activity hours.
-        Main-activity sessions are excluded from this register.
-      </p>
     </section>
   `;
 }
@@ -313,8 +327,7 @@ function meetingReportTab(view: ReportsView): string {
           <h2 class="section__title" id="meeting-report-heading">Meeting-wise attendance</h2>
         </div>
         <div class="empty-inline" data-testid="meeting-report-empty">
-          No regular meetings match these filters. Meeting attendance is kept
-          separate from activity attendance.
+          No regular meetings match these filters.
         </div>
       </section>
     `;
@@ -351,11 +364,6 @@ function meetingReportTab(view: ReportsView): string {
           </article>`,
         )
         .join('')}
-      <p class="form-help">
-        Meeting student hours count only for meetings with a duration and the
-        explicit award flag. Meeting attendance remains distinguishable from
-        action-plan activity attendance in every report.
-      </p>
     </section>
   `;
 }
@@ -370,14 +378,7 @@ export function renderReports(view: ReportsView): string {
   return `
     <div class="page page--reports" data-testid="reports-page">
       <header class="page-heading">
-        <div>
-          <h1 class="page-heading__title">Reports</h1>
-          <p class="page-heading__support">
-            Student-wise activity hours, session attendance and meeting attendance
-            from the same local records as the dashboard.
-          </p>
-        </div>
-        <span class="badge">M5</span>
+        <h1 class="page-heading__title">Reports</h1>
       </header>
 
       ${
@@ -400,7 +401,6 @@ export function renderReports(view: ReportsView): string {
       <section class="section" aria-labelledby="report-year-heading">
         <div class="section__header">
           <h2 class="section__title" id="report-year-heading">Academic year and filters</h2>
-          <span class="section__meta">Applied filters are shown under the controls</span>
         </div>
         ${
           view.years.length === 0
@@ -484,16 +484,36 @@ export function renderReports(view: ReportsView): string {
 
       <section class="section" aria-labelledby="report-export-heading">
         <div class="section__header">
-          <div>
-            <h2 class="section__title" id="report-export-heading">Export this report</h2>
-            <span class="section__meta">PDF and Excel use the same filtered totals shown below</span>
-          </div>
+          <h2 class="section__title" id="report-export-heading">Report contents</h2>
+        </div>
+        <fieldset class="export-fieldset" data-testid="report-sections">
+          <legend class="visually-hidden">Report sections</legend>
+          ${(
+            Object.keys(REPORT_SECTION_LABELS) as ReportSection[]
+          )
+            .map(
+              (section) => `
+              <label class="export-check">
+                <input type="checkbox" data-report-section="${section}" ${view.sections.includes(section) ? 'checked' : ''} />
+                <span>${REPORT_SECTION_LABELS[section]}</span>
+              </label>`,
+            )
+            .join('')}
+        </fieldset>
+        <div class="form-actions export-actions">
+          <md-filled-button type="button" data-export="report-all" data-export-format="xlsx" data-testid="report-export-all">
+            ${icon('download', { slot: 'icon' })} Export all sections (Excel)
+          </md-filled-button>
+          <md-text-button type="button" data-export="section-progress" data-export-format="pdf" data-testid="report-pdf-progress">Progress PDF</md-text-button>
+          <md-text-button type="button" data-export="section-sessions" data-export-format="pdf" data-testid="report-pdf-sessions">Sessions PDF</md-text-button>
+          <md-text-button type="button" data-export="section-funds" data-export-format="pdf" data-testid="report-pdf-funds">Funds PDF</md-text-button>
+          <md-text-button type="button" data-export="section-expenses" data-export-format="pdf" data-testid="report-pdf-expenses">Expenses PDF</md-text-button>
         </div>
         ${view.tab === 'students' ? reportExportOptions() : ''}
         ${exportControls({
           target: `report-${view.tab}`,
           testId: 'report-export-actions',
-          help: 'The file repeats the unit header and every applied filter.',
+          help: 'Individual PDF or Excel of the selected tab.',
         })}
       </section>
 
@@ -532,11 +552,6 @@ export function renderReports(view: ReportsView): string {
             : meetingReportTab(view)
       }
 
-      <footer class="page-footer">
-        ${icon('lock')} Reports are computed on this device from IndexedDB records
-        through shared domain functions. Activity hours, meeting hours and
-        per-student hours are separate measures.
-      </footer>
     </div>
   `;
 }

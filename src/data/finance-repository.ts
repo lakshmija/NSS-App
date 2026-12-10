@@ -18,6 +18,7 @@ import {
   academicYearSchema,
   actionPlanSchema,
   activitySchema,
+  activitySessionSchema,
   expenseCategoryInputSchema,
   expenseCategorySchema,
   financialTransactionInputSchema,
@@ -50,6 +51,8 @@ export type FinanceErrorCode =
   | 'archived-activity'
   | 'funding-mismatch'
   | 'funding-child'
+  | 'session-mismatch'
+  | 'duplicate-session-fund'
   | 'duplicate-expense-category'
   | 'expense-category-inactive'
   | 'already-corrected'
@@ -245,6 +248,12 @@ export function createFinanceRepository(
     }
 
     if (fields.activityId === null) {
+      if (fields.sessionId !== null) {
+        throw new FinanceRepositoryError(
+          'session-mismatch',
+          'A session-linked transaction must also link its activity.',
+        );
+      }
       return { year, activity: null };
     }
 
@@ -261,6 +270,24 @@ export function createFinanceRepository(
         'archived-activity',
         'Archived activities are read-only history and cannot receive new transactions.',
       );
+    }
+
+    if (fields.sessionId !== null) {
+      const sessionRaw: unknown = await db.activitySessions.get(fields.sessionId);
+      if (sessionRaw === undefined) {
+        throw new FinanceRepositoryError(
+          'not-found',
+          'That session no longer exists.',
+        );
+      }
+      const session = activitySessionSchema.safeParse(sessionRaw);
+      if (!session.success) throw invalidStoredData();
+      if (session.data.activityId !== activity.id) {
+        throw new FinanceRepositoryError(
+          'session-mismatch',
+          'That session belongs to a different activity.',
+        );
+      }
     }
 
     if (activity.parentActivityId === null) {
@@ -434,6 +461,22 @@ export function createFinanceRepository(
       }
       await assertFundingCategory(parsed.data);
       await validateTransactionFields(parsed.data);
+      if (parsed.data.direction === 'incoming' && parsed.data.sessionId !== null) {
+        const existing = await db.financialTransactions
+          .where('sessionId')
+          .equals(parsed.data.sessionId)
+          .filter(
+            (row) =>
+              row.kind === 'standard' && row.direction === 'incoming',
+          )
+          .count();
+        if (existing > 0) {
+          throw new FinanceRepositoryError(
+            'duplicate-session-fund',
+            'This session already has a fund-raised amount. Each session can record one fund-raised entry; add extra money to the activity ledger instead.',
+          );
+        }
+      }
       const transaction = buildStandardTransaction(parsed.data);
       await db.transaction('rw', db.financialTransactions, async () => {
         await db.financialTransactions.add(transaction);
@@ -490,6 +533,7 @@ export function createFinanceRepository(
         fundingCategory: original.fundingCategory,
         expenseCategoryId: null,
         activityId: original.activityId,
+        sessionId: original.sessionId,
         description: original.description,
         referenceNumber: original.referenceNumber,
         counterparty: original.counterparty,

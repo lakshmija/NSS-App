@@ -64,6 +64,7 @@ function activitySession(activityId: string, overrides: Partial<ActivitySession>
     activityId,
     date: '2026-09-10',
     minutes: 60,
+    description: '',
     createdAt: '2026-12-07T10:00:00.000Z',
     updatedAt: '2026-12-07T10:00:00.000Z',
     ...overrides,
@@ -102,12 +103,12 @@ function student(id: string): Student {
 
 describe('backup snapshot domain rules', () => {
   it('starts from an empty snapshot with the versioned envelope', () => {
-    const snapshot = emptyBackupSnapshot(6, exportedAt);
+    const snapshot = emptyBackupSnapshot(7, exportedAt);
 
     expect(snapshot.app).toBe('nss-officer-desk');
     expect(snapshot.version).toBe(BACKUP_FORMAT_VERSION);
     expect(snapshot.exportedAt).toBe(exportedAt);
-    expect(snapshot.schemaVersion).toBe(6);
+    expect(snapshot.schemaVersion).toBe(7);
     expect(countBackupRecords(snapshot)).toEqual({
       settings: 0,
       academicYears: 0,
@@ -298,8 +299,8 @@ describe('backup snapshot domain rules', () => {
     expect(errors[0]).toContain('unknown activity');
   });
 
-  it('reports attendance that targets a main activity session', () => {
-    const snapshot = emptyBackupSnapshot(6, exportedAt);
+  it('accepts attendance that targets a root activity session', () => {
+    const snapshot = emptyBackupSnapshot(7, exportedAt);
     snapshot.tables.students.push(student('student-1'));
     snapshot.tables.academicYears.push({
       id: 'year-1',
@@ -341,8 +342,7 @@ describe('backup snapshot domain rules', () => {
 
     const errors = findBackupIntegrityErrors(snapshot);
 
-    expect(errors.length).toBeGreaterThan(0);
-    expect(errors[0]).toContain('main activity session');
+    expect(errors).toEqual([]);
   });
 
   it('reports financial correction rows that reference unknown originals', () => {
@@ -356,6 +356,7 @@ describe('backup snapshot domain rules', () => {
       fundingCategory: 'general',
       expenseCategoryId: null,
       activityId: null,
+      sessionId: null,
       description: 'Donation',
       referenceNumber: 'REF-1',
       counterparty: 'Donor',

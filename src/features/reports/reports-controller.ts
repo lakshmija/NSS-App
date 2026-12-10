@@ -30,7 +30,12 @@ import {
   type RosterEntry,
   type StudentHoursReport,
 } from '../../domain/student-hours';
-import type { ReportsTab, ReportsView } from './reports-page';
+import type {
+  ReportSection,
+  ReportsTab,
+  ReportsView,
+} from './reports-page';
+import { DEFAULT_REPORT_SECTIONS } from './reports-page';
 
 interface ReportsControllerCallbacks {
   onChange: () => void;
@@ -72,6 +77,7 @@ export class ReportsController {
   private selectedYearId: string | null = null;
   private filters: ReportFilters = emptyReportFilters();
   private tab: ReportsTab = 'students';
+  private sections: ReportSection[] = [...DEFAULT_REPORT_SECTIONS];
 
   private loading = false;
   private loadError: string | null = null;
@@ -128,6 +134,7 @@ export class ReportsController {
         roster: [],
         streams: [],
         tab: this.tab,
+        sections: this.sections,
         studentReport: empty,
         sessionReport: { rows: [], totals: { present: 0, absent: 0, unmarked: 0 } },
         meetingReport: { rows: [], totals: { present: 0, absent: 0, unmarked: 0 } },
@@ -213,6 +220,7 @@ export class ReportsController {
         ),
       ).sort((left, right) => left.localeCompare(right)),
       tab: this.tab,
+      sections: this.sections,
       studentReport: buildStudentHoursReport(source),
       sessionReport: buildSessionAttendanceReport(source),
       meetingReport: buildMeetingAttendanceReport(source),
@@ -252,6 +260,21 @@ export class ReportsController {
   selectTab(tab: ReportsTab): void {
     this.tab = tab;
     this.emit();
+  }
+
+  setSection(section: ReportSection, included: boolean): void {
+    if (included) {
+      if (!this.sections.includes(section)) {
+        this.sections = [...this.sections, section];
+      }
+    } else {
+      this.sections = this.sections.filter((item) => item !== section);
+    }
+    this.emit();
+  }
+
+  selectedSections(): readonly ReportSection[] {
+    return this.sections;
   }
 
   handleAction(action: string): void {

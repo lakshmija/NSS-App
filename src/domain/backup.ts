@@ -273,9 +273,9 @@ export function findBackupIntegrityErrors(
     const activity = session
       ? tables.activities.find((item) => item.id === session.activityId)
       : undefined;
-    if (session && activity && activity.parentActivityId === null) {
+    if (session && activity && activity.status === 'archived') {
       errors.push(
-        `Attendance ${attendance.id} targets a main activity session; only subactivity sessions can be marked present.`,
+        `Attendance ${attendance.id} targets an archived activity session.`,
       );
     }
     if (!studentIds.has(attendance.studentId)) {
@@ -385,6 +385,26 @@ export function findBackupIntegrityErrors(
         `Financial transaction ${transaction.id} references an unknown activity.`,
       );
     }
+    if (transaction.sessionId !== null) {
+      if (!sessionIds.has(transaction.sessionId)) {
+        errors.push(
+          `Financial transaction ${transaction.id} references an unknown session.`,
+        );
+      } else {
+        const session = tables.activitySessions.find(
+          (item) => item.id === transaction.sessionId,
+        );
+        if (
+          session &&
+          transaction.activityId !== null &&
+          session.activityId !== transaction.activityId
+        ) {
+          errors.push(
+            `Financial transaction ${transaction.id} links a session from a different activity.`,
+          );
+        }
+      }
+    }
     if (transaction.kind !== 'standard') {
       if (transaction.reversesTransactionId !== null && !transactionIds.has(transaction.reversesTransactionId)) {
         errors.push(
@@ -405,6 +425,21 @@ export function findBackupIntegrityErrors(
         `Financial transaction ${transaction.id} references an unknown expense category.`,
       );
     }
+  }
+  const duplicateSessionFunds = findDuplicateValues(
+    tables.financialTransactions
+      .filter(
+        (transaction) =>
+          transaction.kind === 'standard' &&
+          transaction.direction === 'incoming' &&
+          transaction.sessionId !== null,
+      )
+      .map((transaction) => transaction.sessionId as string),
+  );
+  if (duplicateSessionFunds.length > 0) {
+    errors.push(
+      'The backup contains more than one fund-raised entry for the same session.',
+    );
   }
   for (const detail of tables.fundraiserDetails) {
     if (!activityIds.has(detail.mainActivityId)) {

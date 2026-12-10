@@ -21,40 +21,46 @@ export interface SecondaryNavItem {
 
 export const PRIMARY_NAV: readonly NavItem[] = [
   { route: 'dashboard', label: 'Home', icon: 'dashboard' },
-  { route: 'action-plan', label: 'Plan', icon: 'assignment' },
   { route: 'activities', label: 'Activities', icon: 'eventAvailable' },
-  { route: 'students', label: 'Students', icon: 'groups' },
+  { route: 'attendance', label: 'Attendance', icon: 'groups' },
   { route: 'more', label: 'More', icon: 'moreHoriz' },
 ];
 
 export const SECONDARY_NAV: readonly SecondaryNavItem[] = [
   {
-    route: 'attendance',
-    label: 'Attendance',
-    icon: 'calendarMonth',
-    milestone: 'M4',
-    support: 'Session and meeting attendance registers',
+    route: 'action-plan',
+    label: 'Action Plan',
+    icon: 'assignment',
+    milestone: 'Year',
+    support: 'Annual targets and prescribed activity lines',
   },
   {
-    route: 'finance',
-    label: 'Finance',
-    icon: 'accountBalanceWallet',
-    milestone: 'M6',
-    support: 'Incoming funds, expenses and audit-safe corrections',
+    route: 'students',
+    label: 'Students',
+    icon: 'groups',
+    milestone: 'Register',
+    support: 'Student register, import and enrolments',
   },
   {
     route: 'reports',
     label: 'Reports',
     icon: 'description',
-    milestone: 'M5',
-    support: 'Student activity hours, session attendance and meeting reports',
+    milestone: 'Reports',
+    support: 'Choose the sections and export on this device',
+  },
+  {
+    route: 'finance',
+    label: 'Finance',
+    icon: 'accountBalanceWallet',
+    milestone: 'Ledger',
+    support: 'Incoming funds, expenses and corrections',
   },
   {
     route: 'settings',
     label: 'Settings',
     icon: 'settings',
-    milestone: 'M1',
-    support: 'Unit profile, appearance and local storage',
+    milestone: 'Setup',
+    support: 'Unit profile, appearance, storage and backup',
   },
 ];
 

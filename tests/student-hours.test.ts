@@ -107,6 +107,7 @@ function session(
     activityId,
     date,
     minutes,
+    description: '',
     createdAt: '2026-09-01T00:00:00.000Z',
     updatedAt: '2026-09-01T00:00:00.000Z',
   };
@@ -191,8 +192,8 @@ const attendanceRows = [
   attendance('a3', 's-collection', anita.id, 'present'),
   attendance('a4', 's-ticket-2', bala.id, 'present'),
   attendance('a5', 's-collection', bala.id, 'absent'),
-  // A main-activity row cannot be created by the repository; the calculator
-  // still refuses to convert one into student credit.
+  // A root-activity session row: sessions are the attendance unit, so the
+  // calculator converts this into student credit like any other session.
   attendance('a-main', 's-main-bazaar', anita.id, 'present'),
 ];
 
@@ -283,18 +284,18 @@ function source(overrides: Partial<ReportSource> = {}): ReportSource {
 }
 
 describe('per-student activity hours', () => {
-  it('credits only Present subactivity sessions and keeps students separate', () => {
+  it('credits only Present sessions and keeps students separate', () => {
     const report = buildStudentHoursReport(source());
 
     expect(report.rows).toHaveLength(2);
     const anitaRow = report.rows.find((row) => row.student.id === anita.id);
     const balaRow = report.rows.find((row) => row.student.id === bala.id);
 
-    // Anita: ticket distribution 90 + fund collection 60. The main activity
-    // session and her absent ticket session earn nothing.
+    // Anita: main bazaar 120 + ticket distribution 90 + fund collection 60.
+    // Her absent ticket session earns nothing.
     expect(anitaRow).toMatchObject({
-      activityMinutes: 150,
-      activityPresentCount: 2,
+      activityMinutes: 270,
+      activityPresentCount: 3,
       activityAbsentCount: 1,
     });
     // Bala: ticket distribution session 2 only.
@@ -303,14 +304,14 @@ describe('per-student activity hours', () => {
       activityPresentCount: 1,
       activityAbsentCount: 1,
     });
-    expect(report.totals.activityMinutes).toBe(240);
+    expect(report.totals.activityMinutes).toBe(360);
   });
 
-  it('never converts a main-activity attendance row into student credit', () => {
+  it('converts a root-activity session attendance row into student credit', () => {
     const report = buildStudentHoursReport(source());
     const anitaRow = report.rows.find((row) => row.student.id === anita.id);
-    // 120 minutes from the main event session must not appear.
-    expect(anitaRow?.activityMinutes).toBe(150);
+    // 120 minutes from the root activity session is included (150 + 120).
+    expect(anitaRow?.activityMinutes).toBe(270);
   });
 
   it('keeps one child session independent from another for the same student', () => {
@@ -324,8 +325,8 @@ describe('per-student activity hours', () => {
       }),
     );
     expect(report.rows).toHaveLength(1);
-    expect(report.rows[0]?.activityMinutes).toBe(150);
-    expect(report.rows[0]?.activityPresentCount).toBe(2);
+    expect(report.rows[0]?.activityMinutes).toBe(270);
+    expect(report.rows[0]?.activityPresentCount).toBe(3);
     expect(report.rows[0]?.activityAbsentCount).toBe(1);
   });
 });
@@ -411,7 +412,7 @@ describe('plan totals versus student totals', () => {
       buildPlanContributions(activities, sessions, meetings),
     );
     const report = buildStudentHoursReport(source());
-    expect(report.totals.activityMinutes).toBe(240);
+    expect(report.totals.activityMinutes).toBe(360);
     // CS plan total = 240 and Campus = 240 are activity/meeting totals, not
     // student-hour sums. A student total never appears in typeCompleted.
     expect(progress.typeCompleted.community_service).toBe(240);
@@ -450,7 +451,7 @@ describe('report filters', () => {
         filters: { ...emptyReportFilters(), mainActivityId: mainBazaar.id },
       }),
     );
-    expect(mainEvent.rows.map((row) => row.activityMinutes)).toEqual([150, 90]);
+    expect(mainEvent.rows.map((row) => row.activityMinutes)).toEqual([270, 90]);
     expect(mainEvent.rows.map((row) => row.meetingMinutes)).toEqual([60, 0]);
   });
 
@@ -504,26 +505,29 @@ describe('report filters', () => {
 });
 
 describe('attendance registers', () => {
-  it('reports every subactivity session with per-session counts', () => {
+  it('reports every session with per-session counts', () => {
     const report = buildSessionAttendanceReport(source());
-    expect(report.rows).toHaveLength(3);
+    expect(report.rows).toHaveLength(5);
     expect(report.rows.map((row) => row.session.id)).toEqual([
+      's-induction',
+      's-main-bazaar',
       's-ticket-1',
       's-collection',
       's-ticket-2',
     ]);
-    expect(report.rows[0]?.counts).toEqual({
+    const ticketOne = report.rows.find((row) => row.session.id === 's-ticket-1');
+    expect(ticketOne?.counts).toEqual({
       present: 1,
       absent: 0,
       unmarked: 1,
     });
-    expect(report.rows[0]?.activity.id).toBe(ticketDistribution.id);
-    expect(report.rows[0]?.mainActivity?.id).toBe(mainBazaar.id);
-    expect(report.totals).toEqual({ present: 3, absent: 2, unmarked: 1 });
-    // Main activity sessions never appear.
-    expect(report.rows.some((row) => row.session.activityId === mainBazaar.id)).toBe(
-      false,
-    );
+    expect(ticketOne?.activity.id).toBe(ticketDistribution.id);
+    expect(ticketOne?.mainActivity?.id).toBe(mainBazaar.id);
+    expect(report.totals).toEqual({ present: 4, absent: 2, unmarked: 4 });
+    // Root activity sessions appear too; their main activity is themselves.
+    const mainRow = report.rows.find((row) => row.session.id === 's-main-bazaar');
+    expect(mainRow?.mainActivity?.id).toBe(mainBazaar.id);
+    expect(mainRow?.counts).toEqual({ present: 1, absent: 0, unmarked: 1 });
   });
 
   it('reports meetings separately with their award flags visible', () => {

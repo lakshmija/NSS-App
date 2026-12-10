@@ -20,7 +20,8 @@ export const DEFAULT_ROUTE: RouteId = 'dashboard';
 
 /** Routes that live behind the "More" destination on the bottom navigation. */
 export const SECONDARY_ROUTES = [
-  'attendance',
+  'action-plan',
+  'students',
   'finance',
   'reports',
   'settings',

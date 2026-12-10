@@ -100,12 +100,12 @@ for records that can be audited later.
 - A main activity and a subactivity may each have multiple dated sessions,
   allowing an event to span several days. Each session has its own date,
   duration and optional notes.
-- No attendance is recorded against the main activity itself. Attendance is
-  recorded separately for each subactivity session, because students may attend
-  one subactivity and miss another.
-- A main activity's hours contribute to action-plan/activity totals but do not
-  automatically create student credit. Student hours are derived from attended
-  subactivity sessions and eligible meeting sessions only.
+- Attendance is recorded per session. The Activities screen is session-led:
+  a recorded activity is normally flat (created, then given dated sessions with
+  descriptions), and attendance is marked on those sessions directly. Legacy
+  subactivity sessions remain valid and behave the same way.
+- Student hours are derived from Present attendance at attended sessions
+  (any recorded activity) and eligible meeting sessions only.
 - A subactivity may have a different set of students for each session.
 - Do not add a third hierarchy level.
 

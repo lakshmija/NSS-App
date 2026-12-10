@@ -35,6 +35,7 @@ import type { StudentsView } from '../src/features/students/students-page';
 import {
   buildActivityRegisterExport,
   buildAnnualProgressExport,
+  buildCombinedReportExport,
   buildFinancialStatementExport,
   buildFundraiserExport,
   buildMeetingAttendanceExport,
@@ -137,6 +138,7 @@ const mainSession: ActivitySession = {
   activityId: main.id,
   date: '2026-09-10',
   minutes: 60,
+  description: '',
   createdAt: '2026-12-07T10:00:00.000Z',
   updatedAt: '2026-12-07T10:00:00.000Z',
 };
@@ -146,6 +148,7 @@ const subSession: ActivitySession = {
   activityId: sub.id,
   date: '2026-09-12',
   minutes: 120,
+  description: '',
   createdAt: '2026-12-07T10:00:00.000Z',
   updatedAt: '2026-12-07T10:00:00.000Z',
 };
@@ -271,6 +274,7 @@ const transactions: FinancialTransaction[] = [
     fundingCategory: 'general',
     expenseCategoryId: null,
     activityId: sub.id,
+    sessionId: null,
     description: 'General donation',
     referenceNumber: 'REF-1',
     counterparty: 'Donor',
@@ -294,6 +298,7 @@ const transactions: FinancialTransaction[] = [
     fundingCategory: 'general',
     expenseCategoryId: expenseCategory.id,
     activityId: main.id,
+    sessionId: null,
     description: 'Refreshments',
     referenceNumber: 'REF-2',
     counterparty: 'Vendor',
@@ -365,6 +370,14 @@ function reportsView(): ReportsView {
     ],
     streams: ['Commerce', 'Science'],
     tab: 'students',
+    sections: [
+      'progress',
+      'sessions',
+      'students',
+      'sessionAttendance',
+      'funds',
+      'expenses',
+    ],
     studentReport,
     sessionReport,
     meetingReport,
@@ -410,6 +423,12 @@ function activitiesView(): ActivitiesView {
     selectedActivityId: main.id,
     selectedActivity: main,
     sessions: [mainSession, subSession],
+    expenseCategories: [expenseCategory],
+    transactions,
+    editingSessionId: null,
+    sessionActivityId: null,
+    financeActivityId: null,
+    financeDirection: null,
     loading: false,
     loadError: null,
     fieldErrors: {},
@@ -618,10 +637,15 @@ describe('attendance register exports', () => {
     expect(summary.totals?.cells.present).toBe(sessionReport.totals.present);
     expect(summary.totals?.cells.absent).toBe(sessionReport.totals.absent);
     expect(summary.totals?.cells.unmarked).toBe(sessionReport.totals.unmarked);
-    expect(summary.totals?.cells.minutes).toBe(120);
+    // Both the root session (60, unmarked) and the subactivity session (120)
+    // appear; present/absent totals still reconcile with the projection.
+    expect(summary.totals?.cells.minutes).toBe(180);
+    expect(summary.totals?.cells.unmarked).toBe(2);
     const marks = table(document, 'Student marks');
-    expect(marks.rows).toHaveLength(2);
+    expect(marks.rows).toHaveLength(4);
     expect(marks.rows.map((row) => row.cells.status)).toEqual([
+      'Unmarked',
+      'Unmarked',
       'Present',
       'Absent',
     ]);
@@ -807,5 +831,98 @@ describe('binary renderers', () => {
     const text = new TextDecoder('latin1').decode(bytes);
     expect(text).toContain('xl/worksheets/sheet1.xml');
     expect(text).toContain('xl/workbook.xml');
+  });
+});
+
+describe('combined report workbook', () => {
+  const document = buildCombinedReportExport(
+    {
+      reports: reportsView(),
+      activities: activitiesView(),
+      plan: actionPlanView(),
+      finance: financeView(),
+      sections: [
+        'progress',
+        'sessions',
+        'students',
+        'sessionAttendance',
+        'funds',
+        'expenses',
+      ],
+    },
+    context,
+  )!;
+
+  it('starts with a formatted overview front sheet showing progress', () => {
+    expect(document).not.toBeNull();
+    expect(document.sheets[0]?.name).toBe('Overview');
+    const progressTable = table(document, 'Action plan progress by type');
+    expect(progressTable.rows.map((row) => row.cells.type)).toContain(
+      'Orientation',
+    );
+  });
+
+  it('places funds and expenses sheets after the sessions register', () => {
+    const names = document.sheets.map((sheet) => sheet.name);
+    const registerIndex = names.findIndex((name) =>
+      name.startsWith('Activity register'),
+    );
+    const fundsIndex = names.indexOf('Funds');
+    const expensesIndex = names.indexOf('Expenses');
+    expect(registerIndex).toBeGreaterThan(-1);
+    expect(fundsIndex).toBeGreaterThan(registerIndex);
+    expect(expensesIndex).toBeGreaterThan(fundsIndex);
+  });
+
+  it('includes a month-wise finance sheet with reconciling totals', () => {
+    const monthTable = table(document, 'Month-wise totals');
+    expect(monthTable.rows.map((row) => row.cells.month)).toEqual([
+      '2026-09',
+    ]);
+    expect(monthTable.totals?.cells.incoming).toBe(500_000);
+    expect(monthTable.totals?.cells.outgoing).toBe(12_345);
+    expect(monthTable.totals?.cells.net).toBe(500_000 - 12_345);
+  });
+
+  it('includes per-student hours by activity type', () => {
+    const byType = table(document, 'Per-student hours by activity type');
+    const anita = byType.rows.find((row) => row.cells.name === 'Anita Example');
+    expect(anita?.cells.communityHours).toBe(2);
+    expect(anita?.cells.communityPresent).toBe(1);
+    expect(byType.totals?.cells.communityHours).toBe(2);
+  });
+
+  it('carries session descriptions in the dated sessions table', () => {
+    const describedSession: ActivitySession = {
+      ...subSession,
+      description: 'Cleared the canal bank',
+    };
+    const view = activitiesView();
+    const documentWithDescription = buildActivityRegisterExport(
+      { ...view, sessions: [mainSession, describedSession] },
+      context,
+    )!;
+    const sessions = table(documentWithDescription, 'Dated sessions');
+    expect(sessions.columns.map((column) => column.key)).toContain(
+      'description',
+    );
+    expect(
+      sessions.rows.map((row) => row.cells.description),
+    ).toContain('Cleared the canal bank');
+  });
+
+  it('keeps an orphan activity whose parent is missing in the register', () => {
+    const orphan: Activity = {
+      ...sub,
+      id: 'activity-orphan',
+      parentActivityId: 'activity-deleted-parent',
+      name: 'Orphaned Cleanup',
+    };
+    const view = activitiesView();
+    const documentWithOrphan = buildActivityRegisterExport(
+      { ...view, activities: [main, orphan] },
+      context,
+    )!;
+    expect(activityNames(documentWithOrphan)).toContain('Orphaned Cleanup');
   });
 });

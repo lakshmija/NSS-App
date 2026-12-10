@@ -8,6 +8,10 @@ import {
 } from '../../data/activity-repository';
 import type { AttendanceRepository } from '../../data/attendance-repository';
 import {
+  FinanceRepositoryError,
+  type FinanceRepository,
+} from '../../data/finance-repository';
+import {
   academicYearInputSchema,
   customDefinitionFieldsSchema,
   typeTargetsSchema,
@@ -23,6 +27,11 @@ import {
 } from '../../domain/action-plan';
 import { type Activity, type ActivitySession } from '../../domain/activity';
 import type { Meeting } from '../../domain/attendance';
+import type {
+  ExpenseCategory,
+  FinancialTransaction,
+  FundingCategory,
+} from '../../domain/finance';
 import {
   buildPlanContributions,
   buildPlanProgress,
@@ -30,6 +39,7 @@ import {
 } from '../../domain/plan-progress';
 import { parseHoursInput } from '../../shared/duration';
 import { readFormField } from '../../shared/form';
+import { parseRupeesToPaise } from '../../shared/money';
 import type { ActivitiesView } from '../../features/activities/activities-page';
 import type {
   ActionPlanView,
@@ -67,6 +77,9 @@ function errorMessage(error: unknown): string {
   if (error instanceof ActivityRepositoryError) {
     return error.message;
   }
+  if (error instanceof FinanceRepositoryError) {
+    return error.message;
+  }
   return 'The change was not saved. IndexedDB may be unavailable or out of space, so nothing was changed.';
 }
 
@@ -82,6 +95,8 @@ export class ActionPlanController {
   private activities: Activity[] = [];
   private sessions: ActivitySession[] = [];
   private meetings: Meeting[] = [];
+  private expenseCategories: ExpenseCategory[] = [];
+  private transactions: FinancialTransaction[] = [];
   private selectedYearId: string | null = null;
   private selectedActivityId: string | null = null;
 
@@ -105,11 +120,16 @@ export class ActionPlanController {
   private confirmingDeleteActivityId: string | null = null;
   private archivingActivityId: string | null = null;
   private pendingDeleteSessionId: string | null = null;
+  private editingSessionId: string | null = null;
+  private sessionActivityId: string | null = null;
+  private financeActivityId: string | null = null;
+  private financeDirection: 'incoming' | 'outgoing' | null = null;
 
   constructor(
     private readonly repository: ActionPlanRepository,
     private readonly activityRepository: ActivityRepository,
     private readonly attendanceRepository: AttendanceRepository,
+    private readonly financeRepository: FinanceRepository,
     private readonly callbacks: ControllerCallbacks,
   ) {}
 
@@ -179,6 +199,22 @@ export class ActionPlanController {
     return this.years.length > 0;
   }
 
+  /** Activities for the active year, used by the Home summary cards. */
+  dashboardActivities(): Activity[] {
+    const plan = this.dashboardPlan();
+    if (!plan) return [];
+    return this.activities.filter(
+      (activity) => activity.actionPlanId === plan.plan.id,
+    );
+  }
+
+  dashboardSessions(): ActivitySession[] {
+    const activityIds = new Set(
+      this.dashboardActivities().map((activity) => activity.id),
+    );
+    return this.sessions.filter((session) => activityIds.has(session.activityId));
+  }
+
   activitiesView(): ActivitiesView {
     const selectedYear = this.selectedYear;
     const selectedPlan = this.selectedPlan;
@@ -214,6 +250,14 @@ export class ActionPlanController {
       selectedActivityId,
       selectedActivity,
       sessions: planSessions,
+      expenseCategories: this.expenseCategories,
+      transactions: this.transactions.filter((transaction) =>
+        planActivities.some((activity) => activity.id === transaction.activityId),
+      ),
+      editingSessionId: this.editingSessionId,
+      sessionActivityId: this.sessionActivityId,
+      financeActivityId: this.financeActivityId,
+      financeDirection: this.financeDirection,
       loading: this.loading,
       loadError: this.loadError,
       fieldErrors: this.fieldErrors,
@@ -229,6 +273,63 @@ export class ActionPlanController {
 
   selectActivity(activityId: string): void {
     this.selectedActivityId = activityId;
+    this.emit();
+  }
+
+  /** First activity of the selected plan (never another year's activity). */
+  private firstPlanActivityId(): string | null {
+    const plan = this.selectedPlan;
+    const pool = plan
+      ? this.activities.filter((activity) => activity.actionPlanId === plan.id)
+      : this.activities;
+    return pool[0]?.id ?? null;
+  }
+
+  /** Close every other editor so only one form is ever open at a time. */
+  private clearEditors(except?: 'activity' | 'session' | 'finance'): void {
+    if (except !== 'activity') {
+      this.creatingActivity = false;
+      this.editingActivityId = null;
+    }
+    if (except !== 'session') {
+      this.editingSessionId = null;
+      this.sessionActivityId = null;
+    }
+    if (except !== 'finance') {
+      this.financeActivityId = null;
+      this.financeDirection = null;
+    }
+  }
+
+  /** Start the add-session flow, optionally for one activity. */
+  beginAddSession(activityId?: string): void {
+    this.clearEditors('session');
+    this.sessionActivityId =
+      activityId ?? this.selectedActivityId ?? this.firstPlanActivityId();
+    this.editingSessionId = null;
+    this.clearMessages();
+    this.emit();
+  }
+
+  /** Open one recorded session (including its optional money block). */
+  beginEditSession(sessionId: string): void {
+    const session = this.sessions.find((item) => item.id === sessionId);
+    this.clearEditors('session');
+    this.editingSessionId = sessionId;
+    this.sessionActivityId = session?.activityId ?? null;
+    this.clearMessages();
+    this.emit();
+  }
+
+  beginAddActivity(): void {
+    this.creatingActivity = true;
+    this.editingActivityId = null;
+    this.selectedActivityId = null;
+    this.editingSessionId = null;
+    this.sessionActivityId = null;
+    this.financeActivityId = null;
+    this.financeDirection = null;
+    this.clearMessages();
     this.emit();
   }
 
@@ -318,6 +419,15 @@ export class ActionPlanController {
       case 'save-session':
         await this.saveSession(form);
         return;
+      case 'save-session-fund':
+        await this.saveSessionFinance(form, 'incoming');
+        return;
+      case 'save-session-expense':
+        await this.saveSessionFinance(form, 'outgoing');
+        return;
+      case 'save-activity-finance':
+        await this.saveActivityFinance(form);
+        return;
       default:
         return;
     }
@@ -362,6 +472,50 @@ export class ActionPlanController {
         this.creatingActivity = true;
         this.editingActivityId = null;
         this.selectedActivityId = null;
+        this.editingSessionId = null;
+        this.sessionActivityId = null;
+        this.financeActivityId = null;
+        this.financeDirection = null;
+        this.clearMessages();
+        break;
+      case 'start-add-session':
+        this.clearEditors('session');
+        this.sessionActivityId =
+          activityId ?? this.selectedActivityId ?? this.firstPlanActivityId();
+        this.editingSessionId = null;
+        this.clearMessages();
+        break;
+      case 'cancel-add-session':
+        this.sessionActivityId = null;
+        this.editingSessionId = null;
+        this.clearMessages();
+        break;
+      case 'start-edit-session': {
+        const session = this.sessions.find(
+          (item) => item.id === dataset.sessionId,
+        );
+        this.clearEditors('session');
+        this.editingSessionId = dataset.sessionId ?? null;
+        this.sessionActivityId = session?.activityId ?? null;
+        this.clearMessages();
+        break;
+      }
+      case 'cancel-edit-session':
+        this.editingSessionId = null;
+        this.sessionActivityId = null;
+        this.clearMessages();
+        break;
+      case 'start-activity-finance':
+        this.clearEditors('finance');
+        this.financeActivityId = activityId;
+        this.financeDirection = dataset.financeDirection === 'incoming'
+          ? 'incoming'
+          : 'outgoing';
+        this.clearMessages();
+        break;
+      case 'cancel-activity-finance':
+        this.financeActivityId = null;
+        this.financeDirection = null;
         this.clearMessages();
         break;
       case 'cancel-add-activity':
@@ -369,8 +523,8 @@ export class ActionPlanController {
         this.clearMessages();
         break;
       case 'start-edit-activity':
+        this.clearEditors('activity');
         this.editingActivityId = activityId;
-        this.creatingActivity = false;
         this.clearMessages();
         break;
       case 'cancel-edit-activity':
@@ -408,7 +562,13 @@ export class ActionPlanController {
         this.clearMessages();
         break;
       case 'confirm-delete-session':
-        if (this.pendingDeleteSessionId) void this.deleteSession(this.pendingDeleteSessionId);
+        if (this.pendingDeleteSessionId) {
+          if (this.pendingDeleteSessionId === this.editingSessionId) {
+            this.editingSessionId = null;
+            this.sessionActivityId = null;
+          }
+          void this.deleteSession(this.pendingDeleteSessionId);
+        }
         this.pendingDeleteSessionId = null;
         return;
       case 'start-edit-year':
@@ -467,21 +627,33 @@ export class ActionPlanController {
   }
 
   private async refreshData(preferredYearId?: string): Promise<void> {
-    const [years, plans, definitions, activities, sessions, meetings] =
-      await Promise.all([
-        this.repository.listAcademicYears(),
-        this.repository.listActionPlans(),
-        this.repository.listDefinitions(),
-        this.activityRepository.listActivities(),
-        this.activityRepository.listSessions(),
-        this.attendanceRepository.listMeetings(),
-      ]);
+    const [
+      years,
+      plans,
+      definitions,
+      activities,
+      sessions,
+      meetings,
+      expenseCategories,
+      transactions,
+    ] = await Promise.all([
+      this.repository.listAcademicYears(),
+      this.repository.listActionPlans(),
+      this.repository.listDefinitions(),
+      this.activityRepository.listActivities(),
+      this.activityRepository.listSessions(),
+      this.attendanceRepository.listMeetings(),
+      this.financeRepository.listExpenseCategories(),
+      this.financeRepository.listTransactions(),
+    ]);
     this.years = years;
     this.plans = plans;
     this.definitions = definitions;
     this.activities = activities;
     this.sessions = sessions;
     this.meetings = meetings;
+    this.expenseCategories = expenseCategories;
+    this.transactions = transactions;
 
     const preferred =
       preferredYearId ??
@@ -859,10 +1031,14 @@ export class ActionPlanController {
       this.creatingActivity = false;
       this.editingActivityId = null;
       this.selectedActivityId = created.id;
+      // The next step is its first session: open the add-session form for the
+      // activity that was just recorded.
+      this.sessionActivityId = created.id;
+      this.editingSessionId = null;
       await this.refreshData(plan.academicYearId);
       this.status = {
         tone: 'success',
-        message: parentActivityId ? 'Subactivity recorded.' : 'Activity recorded.',
+        message: 'Activity recorded. Add its first session below.',
       };
     } catch (error) {
       this.status = { tone: 'error', message: errorMessage(error) };
@@ -887,8 +1063,10 @@ export class ActionPlanController {
       return;
     }
 
+    // The flat editor has no parent picker; keep a legacy subactivity's parent
+    // instead of silently promoting it when the form is saved.
     const parentActivityId =
-      readFormField(form, 'parentActivityId').trim() || null;
+      readFormField(form, 'parentActivityId').trim() || existing.parentActivityId;
     const definitionId =
       readFormField(form, 'definitionId').trim() || null;
 
@@ -965,7 +1143,11 @@ export class ActionPlanController {
   }
 
   private async saveSession(form: HTMLFormElement): Promise<void> {
-    const activityId = form.dataset.activityId ?? this.selectedActivityId ?? '';
+    const activityId =
+      readFormField(form, 'activityId') ||
+      form.dataset.activityId ||
+      this.selectedActivityId ||
+      '';
     const sessionId = form.dataset.sessionId ?? null;
     const activity = this.activities.find((item) => item.id === activityId) ?? null;
     if (!activity) {
@@ -979,6 +1161,7 @@ export class ActionPlanController {
 
     const date = readFormField(form, 'sessionDate');
     const hoursText = readFormField(form, 'sessionHours').trim();
+    const description = readFormField(form, 'sessionDescription');
     const minutes = hoursText ? parseHoursInput(hoursText) : null;
     if (!date || minutes === null) {
       this.fieldErrors = {
@@ -997,16 +1180,192 @@ export class ActionPlanController {
     this.emit();
     try {
       if (sessionId) {
-        await this.activityRepository.updateSession(sessionId, { date, minutes });
+        await this.activityRepository.updateSession(sessionId, {
+          date,
+          minutes,
+          description,
+        });
       } else {
         await this.activityRepository.createSession({
           activityId: activity.id,
           date,
           minutes,
+          description,
         });
       }
-      this.sessions = await this.activityRepository.listSessions();
+      this.editingSessionId = null;
+      this.sessionActivityId = null;
+      await this.refreshData(activity.actionPlanId
+        ? this.selectedYear?.id
+        : undefined);
       this.status = { tone: 'success', message: 'Session saved.' };
+    } catch (error) {
+      this.status = { tone: 'error', message: errorMessage(error) };
+    } finally {
+      this.saving = false;
+      this.emit();
+    }
+  }
+
+  /**
+   * Session finance. A session can have one incoming fund-raised entry and any
+   * number of outgoing expenses; the repository enforces both rules.
+   */
+  private async saveSessionFinance(
+    form: HTMLFormElement,
+    direction: 'incoming' | 'outgoing',
+  ): Promise<void> {
+    const sessionId = form.dataset.sessionId ?? this.editingSessionId ?? '';
+    const session = this.sessions.find((item) => item.id === sessionId);
+    const activity = session
+      ? this.activities.find((item) => item.id === session.activityId)
+      : undefined;
+    const year = this.selectedYear;
+    const plan = this.selectedPlan;
+    if (!session || !activity || !year || !plan) {
+      this.status = {
+        tone: 'error',
+        message: 'Choose a saved session before adding its finance.',
+      };
+      this.emit();
+      return;
+    }
+
+    const amountText = readFormField(form, 'financeAmount').trim();
+    const amountPaise = amountText ? parseRupeesToPaise(amountText) : null;
+    if (amountPaise === null) {
+      this.fieldErrors = {
+        financeAmount: 'Enter an amount greater than zero in rupees.',
+      };
+      this.status = {
+        tone: 'error',
+        message: 'Enter a valid rupee amount.',
+      };
+      this.emit();
+      return;
+    }
+
+    const expenseCategoryId = readFormField(form, 'expenseCategoryId') || null;
+    if (direction === 'outgoing' && expenseCategoryId === null) {
+      this.fieldErrors = {
+        expenseCategoryId: 'Choose an expense category.',
+      };
+      this.status = {
+        tone: 'error',
+        message: 'Choose an expense category for this expense.',
+      };
+      this.emit();
+      return;
+    }
+
+    this.beginSave();
+    this.emit();
+    try {
+      await this.financeRepository.postTransaction({
+        academicYearId: year.id,
+        direction,
+        amountPaise,
+        transactionDate: session.date,
+        fundingCategory:
+          activity.fundingCategory ?? ('general' as FundingCategory),
+        expenseCategoryId: direction === 'outgoing' ? expenseCategoryId : null,
+        activityId: activity.id,
+        sessionId: session.id,
+        description:
+          readFormField(form, 'financeDescription').trim() ||
+          (direction === 'incoming' ? 'Fund raised' : 'Session expense'),
+        referenceNumber: '',
+        counterparty: '',
+        paymentMode: '',
+        notes: '',
+      });
+      this.fieldErrors = {};
+      await this.refreshData(year.id);
+      this.status = {
+        tone: 'success',
+        message:
+          direction === 'incoming'
+            ? 'Fund raised recorded for this session.'
+            : 'Expense recorded for this session.',
+      };
+    } catch (error) {
+      this.status = { tone: 'error', message: errorMessage(error) };
+    } finally {
+      this.saving = false;
+      this.emit();
+    }
+  }
+
+  private async saveActivityFinance(form: HTMLFormElement): Promise<void> {
+    const activityId = form.dataset.activityId ?? this.financeActivityId ?? '';
+    const directionField = readFormField(form, 'direction');
+    const direction =
+      directionField === 'incoming'
+        ? 'incoming'
+        : directionField === 'outgoing'
+          ? 'outgoing'
+          : form.dataset.financeDirection === 'incoming'
+            ? 'incoming'
+            : 'outgoing';
+    const activity = this.activities.find((item) => item.id === activityId);
+    const year = this.selectedYear;
+    if (!activity || !year) {
+      this.status = {
+        tone: 'error',
+        message: 'Choose an activity before adding finance.',
+      };
+      this.emit();
+      return;
+    }
+
+    const amountText = readFormField(form, 'financeAmount').trim();
+    const amountPaise = amountText ? parseRupeesToPaise(amountText) : null;
+    if (amountPaise === null) {
+      this.fieldErrors = { financeAmount: 'Enter an amount greater than zero.' };
+      this.status = { tone: 'error', message: 'Enter a valid rupee amount.' };
+      this.emit();
+      return;
+    }
+    const expenseCategoryId = readFormField(form, 'expenseCategoryId') || null;
+    if (direction === 'outgoing' && expenseCategoryId === null) {
+      this.fieldErrors = { expenseCategoryId: 'Choose an expense category.' };
+      this.status = { tone: 'error', message: 'Choose an expense category.' };
+      this.emit();
+      return;
+    }
+
+    this.beginSave();
+    this.emit();
+    try {
+      await this.financeRepository.postTransaction({
+        academicYearId: year.id,
+        direction,
+        amountPaise,
+        transactionDate: readFormField(form, 'financeDate') || year.startDate,
+        fundingCategory:
+          activity.fundingCategory ?? ('general' as FundingCategory),
+        expenseCategoryId: direction === 'outgoing' ? expenseCategoryId : null,
+        activityId: activity.id,
+        sessionId: null,
+        description:
+          readFormField(form, 'financeDescription').trim() ||
+          (direction === 'incoming' ? 'Activity income' : 'Activity expense'),
+        referenceNumber: '',
+        counterparty: '',
+        paymentMode: '',
+        notes: '',
+      });
+      this.financeActivityId = null;
+      this.financeDirection = null;
+      this.fieldErrors = {};
+      await this.refreshData(year.id);
+      this.status = {
+        tone: 'success',
+        message:
+          direction === 'incoming'
+            ? 'Activity income recorded.'
+            : 'Activity expense recorded.',
+      };
     } catch (error) {
       this.status = { tone: 'error', message: errorMessage(error) };
     } finally {

@@ -69,10 +69,11 @@ export interface ActivityRepository {
     activityId: string;
     date: string;
     minutes: number;
+    description?: string;
   }): Promise<ActivitySession>;
   updateSession(
     id: string,
-    input: { date: string; minutes: number },
+    input: { date: string; minutes: number; description?: string },
   ): Promise<ActivitySession>;
   deleteSession(id: string): Promise<void>;
 }
@@ -454,10 +455,12 @@ export function createActivityRepository(
       activityId: string;
       date: string;
       minutes: number;
+      description?: string;
     }): Promise<ActivitySession> {
       const parsed = sessionInputSchema.safeParse({
         date: input.date,
         minutes: input.minutes,
+        description: input.description ?? '',
       });
       if (!parsed.success) {
         throw new ActivityRepositoryError(
@@ -474,6 +477,7 @@ export function createActivityRepository(
         activityId: activity.id,
         date: parsed.data.date,
         minutes: parsed.data.minutes,
+        description: parsed.data.description,
         createdAt: timestamp,
         updatedAt: timestamp,
       };
@@ -485,9 +489,13 @@ export function createActivityRepository(
 
     async updateSession(
       id: string,
-      input: { date: string; minutes: number },
+      input: { date: string; minutes: number; description?: string },
     ): Promise<ActivitySession> {
-      const parsed = sessionInputSchema.safeParse(input);
+      const parsed = sessionInputSchema.safeParse({
+        date: input.date,
+        minutes: input.minutes,
+        description: input.description ?? '',
+      });
       if (!parsed.success) {
         throw new ActivityRepositoryError(
           'invalid-input',
@@ -509,6 +517,18 @@ export function createActivityRepository(
       const existing = await readSessionRow(db, id);
       const activity = await readActivity(existing.activityId);
       await readEditablePlan(activity.actionPlanId);
+      // Posted money linked to this session is audit history: deleting the
+      // session would orphan those ledger rows, so refuse (like activities).
+      const linkedTransactions = await db.financialTransactions
+        .where('sessionId')
+        .equals(id)
+        .count();
+      if (linkedTransactions > 0) {
+        throw new ActivityRepositoryError(
+          'financial-link',
+          'This session has recorded money. Correct or reverse it in Finance instead of deleting the session.',
+        );
+      }
       return db.transaction(
         'rw',
         db.activitySessions,

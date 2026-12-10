@@ -48,7 +48,6 @@ import {
   type StudentsView,
 } from '../src/features/students/students-page';
 import { SECONDARY_NAV } from '../src/app/navigation';
-import { UNKNOWN_STORAGE } from '../src/pwa/storage';
 
 const profile: UnitProfile = {
   id: 'unit-profile',
@@ -177,39 +176,11 @@ describe('domain settings', () => {
 });
 
 describe('dashboard page', () => {
-  it('shows the unit profile, offline state and planned modules', () => {
-    const html = renderDashboard({
-      profile,
-      profileError: null,
-      storage,
-      online: true,
-      offlineReady: true,
-      version: '0.4.0',
-      plan: null,
-      hasYears: false,
-    });
-
-    expect(html).toContain('Your NSS records, on your device');
-    expect(html).toContain('Government Higher Secondary School');
-    expect(html).toContain('Unit 42');
-    expect(html).toContain('Ready');
-    expect(html).toContain('Every module is available');
-    expect(html).toContain('data-route="action-plan"');
-    expect(html).toContain('data-route="finance"');
-    expect(html).toContain('data-route="reports"');
-    expect(html).toContain('v0.4.0');
-    expect(html).toContain('Create your first academic year');
-  });
-
-  it('renders plan progress and individual targets from the shared calculator', () => {
+  it('shows only plan progress once the profile and plan exist', () => {
     const definitions = [prescribed, custom];
     const html = renderDashboard({
       profile,
       profileError: null,
-      storage,
-      online: true,
-      offlineReady: true,
-      version: '0.4.0',
       plan: {
         year,
         plan,
@@ -228,6 +199,7 @@ describe('dashboard page', () => {
         ]),
       },
       hasYears: true,
+      studentCount: 12,
     });
 
     expect(html).toContain('Annual plan progress');
@@ -236,63 +208,179 @@ describe('dashboard page', () => {
     expect(html).toContain('0.5 h / 2 h');
     expect(html).toContain('Community Service');
     expect(html).toContain('1.5 h / 3 h');
-    expect(html).toContain('Individual targets');
-    expect(html).toContain('Prescribed');
-    expect(html).toContain('Custom');
-    expect(html).toContain(
-      'Activity hours and per-student hours are never combined.',
-    );
+    expect(html).toContain('Add activity');
+    expect(html).not.toContain('Individual targets');
+    expect(html).not.toContain('Ready');
+    expect(html).not.toContain('offline');
   });
 
-  it('explains when every academic year is archived', () => {
+  it('asks for setup one step at a time and never shows fake records', () => {
+    const profileStep = renderDashboard({
+      profile: createDefaultUnitProfile(),
+      profileError: null,
+      plan: null,
+      hasYears: false,
+      studentCount: 0,
+    });
+    expect(profileStep).toContain('Set up your profile');
+    expect(profileStep).toContain('data-route="settings"');
+    expect(profileStep).not.toContain('data-route="students"');
+
+    const planStep = renderDashboard({
+      profile,
+      profileError: null,
+      plan: null,
+      hasYears: false,
+      studentCount: 0,
+    });
+    expect(planStep).toContain('Set up the action plan');
+    expect(planStep).toContain('data-route="action-plan"');
+
+    const studentsStep = renderDashboard({
+      profile,
+      profileError: null,
+      plan: {
+        year,
+        plan,
+        definitions: [],
+        progress: buildPlanProgress(plan, [], []),
+      },
+      hasYears: true,
+      studentCount: 0,
+    });
+    expect(studentsStep).toContain('Add students');
+    expect(studentsStep).toContain('data-route="students"');
+  });
+
+  it('shows the last recorded activity with session and money actions', () => {
+    const activity: Activity = {
+      id: 'act-1',
+      actionPlanId: plan.id,
+      parentActivityId: null,
+      definitionId: null,
+      source: 'custom',
+      prescribedKey: null,
+      activityType: 'community_service',
+      name: 'Village Cleanup',
+      description: '',
+      status: 'active',
+      targetMinutes: null,
+      fundingCategory: null,
+      sortOrder: 1,
+      createdAt: '2026-12-07T10:00:00.000Z',
+      updatedAt: '2026-12-07T10:00:00.000Z',
+    };
+    const session: ActivitySession = {
+      id: 'ses-1',
+      activityId: activity.id,
+      date: '2026-09-12',
+      minutes: 120,
+      description: 'Cleared the canal bank',
+      createdAt: '2026-12-07T10:00:00.000Z',
+      updatedAt: '2026-12-07T10:00:00.000Z',
+    };
     const html = renderDashboard({
       profile,
       profileError: null,
-      storage,
-      online: true,
-      offlineReady: true,
-      version: '0.4.0',
-      plan: null,
-      hasYears: true,
-    });
-
-    expect(html).toContain('No active academic year');
-    expect(html).toContain('Every stored year is archived and read-only.');
-    expect(html).not.toContain('Create your first academic year');
-  });
-
-  it('asks for setup and never shows fake records', () => {
-    const html = renderDashboard({
-      profile: createDefaultUnitProfile(),
-      profileError: null,
-      storage: UNKNOWN_STORAGE,
-      online: false,
-      offlineReady: false,
-      version: '0.4.0',
-      plan: null,
-      hasYears: false,
-    });
-
-    expect(html).toContain('Set up your unit profile');
-    expect(html).toContain('Not set');
-    expect(html).not.toContain('student 1');
-    expect(html).not.toContain('attendance record');
-  });
-
-  it('escapes stored profile text in the dashboard', () => {
-    const html = renderDashboard({
-      profile: {
-        ...profile,
-        schoolName: '<script>alert(1)</script>',
-        programmeOfficerName: '"><img src=x>',
+      plan: {
+        year,
+        plan,
+        definitions: [],
+        progress: buildPlanProgress(plan, [], []),
       },
+      hasYears: true,
+      activities: [activity],
+      sessions: [session],
+      studentCount: 4,
+    });
+
+    expect(html).toContain('Last recorded activity');
+    expect(html).toContain('Village Cleanup');
+    expect(html).toContain('Cleared the canal bank');
+    expect(html).toContain('data-dashboard-action="add-session"');
+    expect(html).toContain('data-dashboard-action="edit-session"');
+    expect(html).toContain('data-dashboard-action="add-activity"');
+  });
+
+  it('offers add-session for the last activity before any session exists', () => {
+    const activity: Activity = {
+      id: 'act-9',
+      actionPlanId: plan.id,
+      parentActivityId: null,
+      definitionId: null,
+      source: 'custom',
+      prescribedKey: null,
+      activityType: 'campus_activities',
+      name: 'Library Drive',
+      description: '',
+      status: 'active',
+      targetMinutes: null,
+      fundingCategory: null,
+      sortOrder: 1,
+      createdAt: '2026-12-09T10:00:00.000Z',
+      updatedAt: '2026-12-09T10:00:00.000Z',
+    };
+    const html = renderDashboard({
+      profile,
       profileError: null,
-      storage,
-      online: true,
-      offlineReady: true,
-      version: '0.4.0',
-      plan: null,
-      hasYears: false,
+      plan: {
+        year,
+        plan,
+        definitions: [],
+        progress: buildPlanProgress(plan, [], []),
+      },
+      hasYears: true,
+      activities: [activity],
+      sessions: [],
+      studentCount: 4,
+    });
+
+    expect(html).toContain('Last recorded activity');
+    expect(html).toContain('Library Drive');
+    expect(html).toContain('No sessions yet');
+    expect(html).toContain('data-dashboard-action="add-session" data-activity-id="act-9"');
+  });
+
+  it('escapes stored activity text in the last-activity card', () => {
+    const activity: Activity = {
+      id: 'act-1',
+      actionPlanId: plan.id,
+      parentActivityId: null,
+      definitionId: null,
+      source: 'custom',
+      prescribedKey: null,
+      activityType: 'community_service',
+      name: '<script>alert(1)</script>',
+      description: '',
+      status: 'active',
+      targetMinutes: null,
+      fundingCategory: null,
+      sortOrder: 1,
+      createdAt: '2026-12-07T10:00:00.000Z',
+      updatedAt: '2026-12-07T10:00:00.000Z',
+    };
+    const session: ActivitySession = {
+      id: 'ses-1',
+      activityId: activity.id,
+      date: '2026-09-12',
+      minutes: 60,
+      description: '"><img src=x>',
+      createdAt: '2026-12-07T10:00:00.000Z',
+      updatedAt: '2026-12-07T10:00:00.000Z',
+    };
+    const html = renderDashboard({
+      profile,
+      profileError: null,
+      plan: {
+        year,
+        plan,
+        definitions: [],
+        progress: buildPlanProgress(plan, [], []),
+      },
+      hasYears: true,
+      activities: [activity],
+      sessions: [session],
+      studentCount: 4,
     });
 
     expect(html).not.toContain('<script>alert(1)</script>');
@@ -328,7 +416,6 @@ describe('action plan page', () => {
     expect(html).toContain('Custom');
     expect(html).toContain('data-testid="add-custom-form"');
     expect(html).toContain('data-testid="import-prescribed-form"');
-    expect(html).toContain('Existing keys are skipped and never changed.');
     expect(html).toContain('Plan targets saved.');
     expect(html).not.toContain('demo student');
   });
@@ -426,7 +513,7 @@ describe('settings page', () => {
     expect(html).toContain('error-text="School name is required."');
     expect(html).toContain('Best-effort storage');
     expect(html).toContain('Share → Add to Home Screen');
-    expect(html).toContain('Offline — serving the cached app shell.');
+    expect(html).not.toContain('Offline — serving the cached app shell.');
     expect(html).toContain('data-action="request-persistent-storage"');
   });
 
@@ -546,10 +633,8 @@ describe('students page', () => {
   it('shows an honest empty register and the Excel/CSV import entry point', () => {
     const html = renderStudents(baseView);
     expect(html).toContain('No students recorded yet');
-    expect(html).toContain('Nothing is pre-filled with fake students');
     expect(html).toContain('Download CSV template');
     expect(html).toContain('data-testid="student-import-file"');
-    expect(html).toContain('two consecutive batches');
   });
 
   it('renders identity and year-specific enrolment separately', () => {
@@ -574,7 +659,7 @@ describe('students page', () => {
       rows: [{ student, enrollment }],
       enrollments: [enrollment],
     });
-    expect(html).toContain('enrolments are read-only');
+    expect(html).toContain('This year is archived.');
     expect(html).not.toContain('data-testid="start-add-student"');
     expect(html).not.toContain('Download CSV template');
   });
@@ -603,6 +688,7 @@ describe('attendance page', () => {
     activityId: activity.id,
     date: '2026-09-12',
     minutes: 120,
+    description: '',
     createdAt: '2026-12-07T10:00:00.000Z',
     updatedAt: '2026-12-07T10:00:00.000Z',
   };
@@ -644,10 +730,9 @@ describe('attendance page', () => {
     confirmingDeleteMeetingId: null,
   };
 
-  it('explains that attendance belongs only to subactivity sessions', () => {
+  it('explains when no activity sessions exist', () => {
     const html = renderAttendance(baseView);
-    expect(html).toContain('No subactivities exist');
-    expect(html).toContain('never for a main activity');
+    expect(html).toContain('No activities exist');
     expect(html).not.toContain('data-testid="attendance-roster"');
   });
 
@@ -728,6 +813,7 @@ describe('reports page', () => {
     activityId: sub.id,
     date: '2026-09-12',
     minutes: 120,
+    description: '',
     createdAt: '2026-12-07T10:00:00.000Z',
     updatedAt: '2026-12-07T10:00:00.000Z',
   };
@@ -788,6 +874,14 @@ describe('reports page', () => {
     roster: [{ student: reportStudent, enrollment: reportEnrollment }],
     streams: ['Science'],
     tab: 'students',
+    sections: [
+      'progress',
+      'sessions',
+      'students',
+      'sessionAttendance',
+      'funds',
+      'expenses',
+    ],
     studentReport: buildStudentHoursReport(source),
     sessionReport: buildSessionAttendanceReport(source),
     meetingReport: buildMeetingAttendanceReport(source),
@@ -803,7 +897,6 @@ describe('reports page', () => {
     expect(html).toContain('data-testid="student-activity-hours"');
     expect(html).toContain('2 h');
     expect(html).toContain('1 h');
-    expect(html).toContain('never produces a combined');
     expect(html).toContain('Academic year: 2026-27');
     expect(html).toContain('data-reports-filter="activityType"');
   });
@@ -848,11 +941,13 @@ describe('reports page', () => {
 describe('more page', () => {
   it('lists secondary destinations behind More', () => {
     const html = renderMore({ links: SECONDARY_NAV });
-    expect(html).toContain('data-route="attendance"');
+    expect(html).toContain('data-route="action-plan"');
+    expect(html).toContain('data-route="students"');
     expect(html).toContain('data-route="finance"');
     expect(html).toContain('data-route="reports"');
     expect(html).toContain('data-route="settings"');
-    expect(html).toContain('One device is the system of record');
+    expect(html).not.toContain('data-route="attendance"');
+    expect(html).not.toContain('data-route="activities"');
   });
 });
 

@@ -111,6 +111,7 @@ function transactionInput(
     fundingCategory: 'general',
     expenseCategoryId: null,
     activityId: null,
+    sessionId: null,
     description: '',
     referenceNumber: '',
     counterparty: '',
@@ -299,6 +300,7 @@ describe('finance repository', () => {
         fundingCategory: 'general',
         expenseCategoryId: refreshment.id,
         activityId: null,
+        sessionId: null,
         description: 'Corrected entry',
         referenceNumber: '',
         counterparty: '',
@@ -333,6 +335,7 @@ describe('finance repository', () => {
           fundingCategory: 'general',
           expenseCategoryId: refreshment.id,
           activityId: null,
+          sessionId: null,
           description: '',
           referenceNumber: '',
           counterparty: '',
@@ -357,6 +360,7 @@ describe('finance repository', () => {
         fundingCategory: 'general',
         expenseCategoryId: refreshment.id,
         activityId: null,
+        sessionId: null,
         description: 'Final entry',
         referenceNumber: '',
         counterparty: '',
@@ -412,6 +416,7 @@ describe('finance repository', () => {
         fundingCategory: 'general',
         expenseCategoryId: null,
         activityId: null,
+        sessionId: null,
         description: 'Corrected sponsorship',
         referenceNumber: '',
         counterparty: '',
@@ -498,6 +503,93 @@ describe('finance repository', () => {
   });
 });
 
+describe('session-linked finance', () => {
+  it('allows one fund-raised entry and many expenses per session, and rejects a second fund', async () => {
+    const { activities, repository, year, main, refreshment } = await fixture();
+    const session = await activities.createSession({
+      activityId: main.id,
+      date: '2026-09-12',
+      minutes: 120,
+      description: 'Cleared the canal bank',
+    });
+    expect(session.description).toBe('Cleared the canal bank');
+
+    const fund = await repository.postTransaction(
+      transactionInput(year.id, {
+        direction: 'incoming',
+        activityId: main.id,
+        sessionId: session.id,
+      }),
+    );
+    expect(fund.sessionId).toBe(session.id);
+
+    await expect(
+      repository.postTransaction(
+        transactionInput(year.id, {
+          direction: 'incoming',
+          activityId: main.id,
+          sessionId: session.id,
+        }),
+      ),
+    ).rejects.toMatchObject<Partial<FinanceRepositoryError>>({
+      code: 'duplicate-session-fund',
+    });
+
+    const expense = await repository.postTransaction(
+      transactionInput(year.id, {
+        direction: 'outgoing',
+        expenseCategoryId: refreshment.id,
+        activityId: main.id,
+        sessionId: session.id,
+      }),
+    );
+    expect(expense.sessionId).toBe(session.id);
+  });
+
+  it('rejects a session from a different activity and session-only links', async () => {
+    const { activities, repository, year, main, child } = await fixture();
+    const session = await activities.createSession({
+      activityId: main.id,
+      date: '2026-09-12',
+      minutes: 60,
+    });
+    await expect(
+      repository.postTransaction(
+        transactionInput(year.id, { activityId: child.id, sessionId: session.id }),
+      ),
+    ).rejects.toMatchObject<Partial<FinanceRepositoryError>>({
+      code: 'session-mismatch',
+    });
+    // A session link without an activity is refused by the input schema.
+    await expect(
+      repository.postTransaction(
+        transactionInput(year.id, { activityId: null, sessionId: session.id }),
+      ),
+    ).rejects.toMatchObject<Partial<FinanceRepositoryError>>({
+      code: 'invalid-input',
+    });
+  });
+
+  it('refuses to delete a session that has recorded money', async () => {
+    const { activities, repository, year, main } = await fixture();
+    const session = await activities.createSession({
+      activityId: main.id,
+      date: '2026-09-12',
+      minutes: 60,
+    });
+    await repository.postTransaction(
+      transactionInput(year.id, { activityId: main.id, sessionId: session.id }),
+    );
+    await expect(activities.deleteSession(session.id)).rejects.toMatchObject({
+      code: 'financial-link',
+    });
+    // The session is still there and still listed.
+    expect(
+      (await activities.listSessions(main.id)).map((item) => item.id),
+    ).toContain(session.id);
+  });
+});
+
 describe('financial statement projection', () => {
   function transaction(
     overrides: Partial<FinancialTransaction>,
@@ -511,6 +603,7 @@ describe('financial statement projection', () => {
       fundingCategory: 'general',
       expenseCategoryId: null,
       activityId: null,
+      sessionId: null,
       description: '',
       referenceNumber: '',
       counterparty: '',
@@ -677,6 +770,7 @@ describe('fundraiser projection', () => {
           activityId: 'child-1',
           date: '2026-09-12',
           minutes: 120,
+          description: '',
           createdAt: '2026-09-12T00:00:00.000Z',
           updatedAt: '2026-09-12T00:00:00.000Z',
         },
@@ -701,6 +795,7 @@ describe('fundraiser projection', () => {
           fundingCategory: 'fundraised',
           expenseCategoryId: null,
           activityId: 'child-1',
+          sessionId: null,
           description: 'Coupon collection',
           referenceNumber: '',
           counterparty: '',
@@ -724,6 +819,7 @@ describe('fundraiser projection', () => {
           fundingCategory: 'general',
           expenseCategoryId: null,
           activityId: null,
+          sessionId: null,
           description: 'Unrelated',
           referenceNumber: '',
           counterparty: '',
@@ -805,7 +901,7 @@ describe('schema v5 -> v6 migration', () => {
     const db = createDatabase(name);
     openDatabases.push(db);
 
-    expect(db.verno).toBe(6);
+    expect(db.verno).toBe(7);
     const migrated = (await db.activities.get('legacy-activity')) as
       | Activity
       | undefined;
@@ -814,7 +910,7 @@ describe('schema v5 -> v6 migration', () => {
       SEEDED_EXPENSE_CATEGORIES.length,
     );
     await expect(db.meta.get('schemaVersion')).resolves.toMatchObject({
-      value: '6',
+      value: '7',
     });
   });
 });

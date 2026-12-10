@@ -248,7 +248,6 @@ function renderEditYearForm(view: ActionPlanView, year: AcademicYear): string {
     <form class="stack-form" data-plan-form="edit-year" data-year-id="${year.id}" novalidate>
       ${field('label', 'Academic-year label', year.label, {
         maxLength: 80,
-        supportingText: 'For example 2026-27. The label is never inferred.',
         error: fieldError(view.fieldErrors, 'label'),
       })}
       ${field('startDate', 'Start date', year.startDate, {
@@ -275,13 +274,8 @@ function renderEditYearForm(view: ActionPlanView, year: AcademicYear): string {
 function renderReopenForm(view: ActionPlanView, year: AcademicYear): string {
   return `
     <form class="stack-form" data-plan-form="reopen-year" data-year-id="${year.id}" novalidate>
-      <p class="form-help">
-        Reopening ${escapeHtml(year.label)} makes it the active year again and archives
-        the currently active year. Record why this history is being corrected.
-      </p>
       ${field('reason', 'Correction reason', '', {
         maxLength: 300,
-        supportingText: 'This reason is stored with the year record.',
         error: fieldError(view.fieldErrors, 'reason'),
       })}
       <div class="form-actions">
@@ -313,7 +307,6 @@ function renderCreateYearForm(view: ActionPlanView): string {
       >
         ${field('label', 'Academic-year label', '', {
           maxLength: 80,
-          supportingText: 'Supplied by you, for example 2026-27.',
           error: fieldError(view.fieldErrors, 'label'),
         })}
         ${field('startDate', 'Start date', '', {
@@ -334,10 +327,6 @@ function renderCreateYearForm(view: ActionPlanView): string {
             )
             .join('')}
         </select>
-        <p class="form-help">
-          Copying creates independent definitions and targets. The source year is
-          never changed. Creating this year archives the currently active year.
-        </p>
         <div class="form-actions">
           <md-filled-button
             type="submit"
@@ -361,7 +350,6 @@ function targetField(
 ): string {
   return field(type, `${ACTIVITY_TYPE_LABELS[type]} target (hours)`, formatMinutesAsHourInput(targets[type]), {
     inputMode: 'decimal',
-    supportingText: 'Decimal hours, rounded to whole minutes when saved.',
     error: fieldError(view.fieldErrors, type),
     required: true,
   }).replace(
@@ -412,14 +400,8 @@ function renderTargetsSection(
             </form>`
           : ''
       }
-      <p class="form-help">
-        Completed hours come from recorded sessions through the shared domain
-        calculation. Session and meeting contributions are labelled separately.
-        Activity hours and per-student hours are never combined.
-      </p>
       <div class="section__subheader">
         <h3 class="section__subtitle">Individual targets</h3>
-        <span class="section__meta">Prescribed and custom</span>
       </div>
       ${
         progress && progress.definitionProgress.length > 0
@@ -473,17 +455,12 @@ function customDefinitionForm(
       </select>
       ${field('targetHours', 'Target (hours, optional)', formatMinutesAsHourInput(definition?.targetMinutes ?? null), {
         inputMode: 'decimal',
-        supportingText: 'Leave blank for no individual target.',
         error: fieldError(view.fieldErrors, 'targetHours'),
       })}
       ${field('description', 'Description (optional)', definition?.description ?? '', {
         maxLength: 500,
         error: fieldError(view.fieldErrors, 'description'),
       })}
-      <p class="form-help">
-        Custom activities are visibly labelled, editable and never promoted to
-        prescribed status.
-      </p>
       <div class="form-actions">
         <md-filled-button
           type="submit"
@@ -647,11 +624,6 @@ function renderImportSection(editable: boolean, view: ActionPlanView): string {
         Import prescribed definitions
       </summary>
       <div class="disclosure__body">
-        <p class="form-help">
-          Paste or choose a JSON file supplied by your programme office. Imported
-          definitions are read-only. Existing keys are skipped and never changed.
-          No prescribed definitions or targets are invented by the app.
-        </p>
         ${
           editable
             ? `<form
@@ -667,26 +639,10 @@ function renderImportSection(editable: boolean, view: ActionPlanView): string {
                   name="prescribedJson"
                   rows="8"
                   spellcheck="false"
-                  aria-describedby="prescribed-format"
                 >${escapeHtml(view.importText)}</textarea>
                 ${view.fieldErrors.import ? `<p class="field-error" role="alert">${escapeHtml(view.fieldErrors.import)}</p>` : ''}
                 <label class="field-label" for="prescribed-file">Or choose a JSON file</label>
                 <input class="file-field" id="prescribed-file" type="file" accept="application/json,.json" />
-                <div class="format-hint" id="prescribed-format">
-                  <p class="format-hint__title">Expected shape</p>
-                  <pre class="format-hint__code">{
-  "version": 1,
-  "definitions": [
-    {
-      "key": "your-stable-key",
-      "name": "Supplied activity name",
-      "activityType": "orientation | community_service | campus_activities",
-      "targetHours": 0,
-      "description": "Optional"
-    }
-  ]
-}</pre>
-                </div>
                 <div class="form-actions">
                   <md-filled-button
                     type="submit"
@@ -714,12 +670,7 @@ export function renderActionPlan(view: ActionPlanView): string {
   return `
     <div class="page page--action-plan" data-testid="action-plan-page">
       <header class="page-heading">
-        <div>
-          <h1 class="page-heading__title">Action Plan</h1>
-          <p class="page-heading__support">
-            Academic years, annual targets, prescribed definitions and custom activities.
-          </p>
-        </div>
+        <h1 class="page-heading__title">Action Plan</h1>
         <span class="badge">${view.years.length === 0 ? 'No years' : `${view.years.length} ${view.years.length === 1 ? 'year' : 'years'}`}</span>
       </header>
 
@@ -754,14 +705,10 @@ export function renderActionPlan(view: ActionPlanView): string {
       <section class="section" aria-labelledby="year-heading">
         <div class="section__header">
           <h2 class="section__title" id="year-heading">Academic year</h2>
-          <span class="section__meta">Explicit start and end dates</span>
         </div>
         ${
           view.years.length === 0
-            ? `<div class="empty-inline">
-                No academic year exists yet. Create one with its supplied label and
-                explicit start/end dates.
-              </div>`
+            ? `<div class="empty-inline">No academic year exists yet.</div>`
             : `<div class="select-row">
                 <label class="field-label" for="plan-year-select">View year</label>
                 <select
@@ -801,10 +748,6 @@ export function renderActionPlan(view: ActionPlanView): string {
                     <span class="callout__icon">${icon('lock')}</span>
                     <div>
                       <p class="callout__title">This year is archived</p>
-                      <p class="callout__body">
-                        Archived years stay readable but cannot be changed. Use
-                        Reopen for correction and record a reason to edit it.
-                      </p>
                     </div>
                   </div>`
                 : ''
@@ -822,18 +765,11 @@ export function renderActionPlan(view: ActionPlanView): string {
                 <span class="callout__icon">${icon('error')}</span>
                 <div>
                   <p class="callout__title">This year has no action plan</p>
-                  <p class="callout__body">
-                    No plan record was found for ${escapeHtml(selectedYear.label)}. Its
-                    stored records may need to be restored from a backup.
-                  </p>
                 </div>
               </div>`
             : ''
       }
 
-      <footer class="page-footer">
-        ${icon('lock')} Plan data stays in IndexedDB on this device.
-      </footer>
     </div>
   `;
 }

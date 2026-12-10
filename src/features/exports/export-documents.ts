@@ -20,7 +20,7 @@ import { STUDENT_ENROLLMENT_STATUS_LABELS } from '../../domain/student';
 import type { ActionPlanView } from '../action-plan/action-plan-page';
 import type { ActivitiesView } from '../activities/activities-page';
 import type { FinanceView } from '../finance/finance-page';
-import type { ReportsView } from '../reports/reports-page';
+import type { ReportSection, ReportsView } from '../reports/reports-page';
 import type { StudentsView } from '../students/students-page';
 import {
   exportHeader,
@@ -278,6 +278,16 @@ function activityOrderMap(activities: readonly Activity[]): Map<string, Activity
       index += 1;
     }
   }
+  // Activities whose parent was deleted before this export existed are not
+  // placed by the loop above; list them as roots so nothing is silently lost.
+  const unplaced = activities
+    .filter((activity) => !order.has(activity.id))
+    .slice()
+    .sort((left, right) => left.sortOrder - right.sortOrder);
+  for (const activity of unplaced) {
+    order.set(activity.id, { order: index, depth: 0, main: activity });
+    index += 1;
+  }
   return order;
 }
 
@@ -352,6 +362,7 @@ export function buildActivityRegisterExport(
           activity: activity?.name ?? 'Unknown activity',
           level: info?.depth ? 'Subactivity' : 'Main activity',
           type: activity ? ACTIVITY_TYPE_LABELS[activity.activityType] : '',
+          description: session.description,
           minutes: session.minutes,
           hours: minutesToHoursValue(session.minutes),
         },
@@ -403,6 +414,7 @@ export function buildActivityRegisterExport(
             text('activity', 'Activity', 26),
             text('level', 'Level', 14),
             text('type', 'Activity type', 18),
+            text('description', 'Session description', 36),
             integer('minutes', 'Minutes'),
             decimal('hours', 'Hours'),
           ],
@@ -542,11 +554,12 @@ export function buildStudentHoursExport(
         },
       ],
       notes: [
-        'Activity hours come only from Present subactivity-session attendance.',
+        'Activity hours come only from Present session attendance.',
         'Meeting hours require a recorded duration and the explicit student-hour award.',
         'Activity hours and meeting hours are independent totals; no combined volunteer-hours figure is produced.',
       ],
     },
+    studentByTypeSheet(view),
   ];
 
   return baseDocument(context, {
@@ -575,6 +588,7 @@ export function buildSessionAttendanceExport(
       type: ACTIVITY_TYPE_LABELS[row.activityType],
       activity: row.activity.name,
       main: row.mainActivity?.name ?? '',
+      description: row.session.description,
       minutes: row.session.minutes,
       hours: minutesToHoursValue(row.session.minutes),
       present: row.counts.present,
@@ -639,8 +653,9 @@ export function buildSessionAttendanceExport(
             columns: [
               date('date', 'Date'),
               text('type', 'Activity type', 18),
-              text('activity', 'Subactivity', 26),
+              text('activity', 'Activity', 26),
               text('main', 'Main event', 24),
+              text('description', 'Session description', 36),
               integer('minutes', 'Minutes'),
               decimal('hours', 'Hours'),
               integer('present', 'Present'),
@@ -649,7 +664,7 @@ export function buildSessionAttendanceExport(
             ],
             rows: summaryRows,
             totals: summaryTotals,
-            note: 'Only subactivity sessions appear; a main activity never carries attendance.',
+            note: 'Every recorded session can carry attendance.',
           },
         ],
         notes: [
@@ -664,7 +679,7 @@ export function buildSessionAttendanceExport(
             title: 'Student marks',
             columns: [
               date('date', 'Date'),
-              text('activity', 'Subactivity', 26),
+              text('activity', 'Activity', 26),
               text('main', 'Main event', 24),
               text('student', 'Student', 24),
               text('enrollment', 'Enrollment no.', 16),
@@ -1142,6 +1157,338 @@ export function buildFundraiserExport(
         ],
       },
     ],
+  });
+}
+
+/**
+ * One combined workbook for the Reports page. It keeps the individual builders
+ * authoritative and only merges their sheets, so every number still comes from
+ * the same projection as the on-screen report and the individual exports.
+ */
+export interface CombinedReportInput {
+  reports: ReportsView;
+  activities: ActivitiesView;
+  plan: ActionPlanView;
+  finance: FinanceView;
+  sections: readonly ReportSection[];
+}
+
+function uniqueSheets(sheets: readonly ExportSheet[]): ExportSheet[] {
+  const used = new Set<string>();
+  return sheets.map((sheet) => {
+    let name = sheet.name;
+    let suffix = 2;
+    while (used.has(name)) {
+      name = `${sheet.name} ${suffix}`;
+      suffix += 1;
+    }
+    used.add(name);
+    return { ...sheet, name };
+  });
+}
+
+function financeActivitySheet(
+  view: FinanceView,
+  activitiesView: ActivitiesView,
+  direction: 'incoming' | 'outgoing',
+): ExportSheet {
+  const activities = activityNameMap(view.activities);
+  const sessions = new Map(
+    activitiesView.sessions.map((session) => [session.id, session]),
+  );
+  const rows: ExportRow[] = view.statement.rows
+    .filter(({ transaction }) => transaction.direction === direction)
+    .map(({ transaction, state }) => {
+      const activity = transaction.activityId
+        ? activities.get(transaction.activityId)
+        : undefined;
+      const session = transaction.sessionId
+        ? sessions.get(transaction.sessionId)
+        : undefined;
+      return {
+        cells: {
+          date: transaction.transactionDate,
+          sessionDate: session?.date ?? '',
+          activity: activity?.name ?? '',
+          type: activity ? ACTIVITY_TYPE_LABELS[activity.activityType] : '',
+          category:
+            direction === 'outgoing'
+              ? expenseCategoryName(view, transaction.expenseCategoryId)
+              : FUNDING_CATEGORY_LABELS[transaction.fundingCategory],
+          description: transaction.description,
+          amount: transaction.amountPaise,
+          state:
+            state === 'corrected'
+              ? 'Corrected'
+              : state === 'reversal'
+                ? 'Reversal'
+                : state === 'replacement'
+                  ? 'Replacement'
+                  : state === 'adjustment'
+                    ? 'Adjustment'
+                    : 'Posted',
+        },
+      };
+    });
+  const totals = numericTotals(rows, ['amount'], {
+    date: `${rows.length} entries`,
+  });
+  return {
+    name: direction === 'incoming' ? 'Funds' : 'Expenses',
+    title:
+      direction === 'incoming' ? 'Funds raised' : 'Expenses',
+    tables: [
+      {
+        title:
+          direction === 'incoming'
+            ? 'Funds by session and activity'
+            : 'Expenses by session and activity',
+        columns: [
+          date('date', 'Date'),
+          date('sessionDate', 'Session date'),
+          text('activity', 'Activity', 26),
+          text('type', 'Activity type', 18),
+          text('category', direction === 'incoming' ? 'Funding' : 'Expense type', 18),
+          text('description', 'Description', 28),
+          money('amount', 'Amount'),
+          text('state', 'State', 11),
+        ],
+        rows,
+        totals,
+        note: null,
+      },
+    ],
+    notes: [
+      'Reversals and replacements are included so corrections net correctly.',
+    ],
+  };
+}
+
+/** Per-student activity hours split by activity type, derived from the
+ * session attendance projection (Present marks × session minutes). */
+function studentByTypeSheet(view: ReportsView): ExportSheet {
+  const minutesByKey = new Map<string, number>();
+  const presentByKey = new Map<string, number>();
+  for (const row of view.sessionReport.rows) {
+    for (const entry of row.entries) {
+      if (entry.status !== 'present') continue;
+      const key = `${entry.student.id}|${row.activityType}`;
+      minutesByKey.set(key, (minutesByKey.get(key) ?? 0) + row.session.minutes);
+      presentByKey.set(key, (presentByKey.get(key) ?? 0) + 1);
+    }
+  }
+  const rows: ExportRow[] = view.studentReport.rows.map(({ student, enrollment }) => ({
+    cells: {
+      name: student.name,
+      enrollment: student.enrollmentNumber,
+      orientationPresent: presentByKey.get(`${student.id}|orientation`) ?? 0,
+      orientationHours: minutesToHoursValue(minutesByKey.get(`${student.id}|orientation`) ?? 0),
+      communityPresent: presentByKey.get(`${student.id}|community_service`) ?? 0,
+      communityHours: minutesToHoursValue(minutesByKey.get(`${student.id}|community_service`) ?? 0),
+      campusPresent: presentByKey.get(`${student.id}|campus_activities`) ?? 0,
+      campusHours: minutesToHoursValue(minutesByKey.get(`${student.id}|campus_activities`) ?? 0),
+      batch: enrollment.batchLabel,
+    },
+  }));
+  const totals = numericTotals(rows, [
+    'orientationPresent',
+    'orientationHours',
+    'communityPresent',
+    'communityHours',
+    'campusPresent',
+    'campusHours',
+  ]);
+  totals.cells.name = `${rows.length} students`;
+  return {
+    name: 'Student by type',
+    title: 'Per-student attendance by activity type',
+    tables: [
+      {
+        title: 'Per-student hours by activity type',
+        columns: [
+          text('name', 'Student', 24),
+          text('enrollment', 'Enrollment no.', 16),
+          text('batch', 'Batch', 14),
+          integer('orientationPresent', 'Orientation present'),
+          decimal('orientationHours', 'Orientation hours'),
+          integer('communityPresent', 'Community present'),
+          decimal('communityHours', 'Community hours'),
+          integer('campusPresent', 'Campus present'),
+          decimal('campusHours', 'Campus hours'),
+        ],
+        rows,
+        totals,
+        note: 'Present attendance at sessions of each activity type. Meeting hours are reported separately.',
+      },
+    ],
+    notes: [],
+  };
+}
+
+/** Month-wise finance totals from the statement projection. */
+function financeByMonthSheet(view: FinanceView): ExportSheet {
+  const byMonth = new Map<string, { incoming: number; outgoing: number; entries: number }>();
+  for (const { transaction } of view.statement.rows) {
+    const month = transaction.transactionDate.slice(0, 7);
+    const agg = byMonth.get(month) ?? { incoming: 0, outgoing: 0, entries: 0 };
+    if (transaction.direction === 'incoming') agg.incoming += transaction.amountPaise;
+    else agg.outgoing += transaction.amountPaise;
+    agg.entries += 1;
+    byMonth.set(month, agg);
+  }
+  const rows: ExportRow[] = Array.from(byMonth.entries())
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([month, agg]) => ({
+      cells: {
+        month,
+        incoming: agg.incoming,
+        outgoing: agg.outgoing,
+        net: agg.incoming - agg.outgoing,
+        entries: agg.entries,
+      },
+    }));
+  const totals = numericTotals(rows, ['incoming', 'outgoing', 'net', 'entries'], {
+    month: 'Totals',
+  });
+  return {
+    name: 'Finance by month',
+    title: 'Finance by month',
+    tables: [
+      {
+        title: 'Month-wise totals',
+        columns: [
+          text('month', 'Month', 12),
+          money('incoming', 'Incoming'),
+          money('outgoing', 'Outgoing'),
+          money('net', 'Net recorded flow'),
+          integer('entries', 'Entries'),
+        ],
+        rows,
+        totals,
+        note: 'Net recorded flow is incoming minus outgoing for the month; it is not a bank balance.',
+      },
+    ],
+    notes: [],
+  };
+}
+
+export function buildCombinedReportExport(
+  input: CombinedReportInput,
+  context: ExportBuildContext,
+): ExportDocument | null {
+  const { reports } = input;
+  if (!reports.selectedYear) return null;
+  const selected = new Set(input.sections);
+  const sheets: ExportSheet[] = [];
+
+  const overviewRows: [string, ExportCellValue][] = [
+    ['Academic year', reports.selectedYear.label],
+    ['Sessions recorded', reports.sessionReport.rows.length],
+    [
+      'Session hours',
+      minutesToHoursValue(
+        reports.sessionReport.rows.reduce(
+          (sum, row) => sum + row.session.minutes,
+          0,
+        ),
+      ),
+    ],
+    ['Students reported', reports.studentReport.rows.length],
+    [
+      'Activity hours (Present attendance)',
+      minutesToHoursValue(reports.studentReport.totals.activityMinutes),
+    ],
+    [
+      'Meeting hours (awarded)',
+      minutesToHoursValue(reports.studentReport.totals.meetingMinutes),
+    ],
+    ['Session present marks', reports.sessionReport.totals.present],
+    ['Session absent marks', reports.sessionReport.totals.absent],
+    ['Incoming', input.finance.statement.totals.incomingPaise],
+    ['Outgoing', input.finance.statement.totals.outgoingPaise],
+    ['Net recorded flow', input.finance.statement.totals.netFlowPaise],
+  ];
+
+  // Front sheet: current progress by activity type (when a plan is loaded for
+  // the workbook year) plus the headline summary.
+  const overviewTables: ExportTable[] = [
+    {
+      title: 'Current summary',
+      columns: [text('metric', 'Measure', 30), text('value', 'Value', 24)],
+      rows: overviewRows.map(([metric, value]) => ({
+        cells: { metric, value },
+      })),
+      totals: null,
+      note: 'Activity hours and meeting hours are independent measures.',
+    },
+  ];
+  if (input.plan.progress) {
+    overviewTables.push({
+      title: 'Action plan progress by type',
+      columns: [
+        text('type', 'Activity type', 22),
+        decimal('targetHours', 'Target hours'),
+        decimal('completedHours', 'Completed hours'),
+        decimal('remainingHours', 'Remaining hours'),
+      ],
+      rows: ACTIVITY_TYPE_ORDER.map((type) => {
+        const entry = input.plan.progress!.typeProgress[type];
+        return {
+          cells: {
+            type: ACTIVITY_TYPE_LABELS[type],
+            targetHours: minutesToHoursValue(entry.targetMinutes),
+            completedHours: minutesToHoursValue(entry.completedMinutes),
+            remainingHours: minutesToHoursValue(entry.remainingMinutes),
+          },
+        };
+      }),
+      totals: null,
+      note: null,
+    });
+  }
+  sheets.push({
+    name: 'Overview',
+    title: 'Report overview',
+    tables: overviewTables,
+    notes: [],
+  });
+
+  if (selected.has('progress')) {
+    const progress = buildAnnualProgressExport(input.plan, context);
+    if (progress) sheets.push(...progress.sheets);
+  }
+  if (selected.has('sessions')) {
+    const register = buildActivityRegisterExport(input.activities, context);
+    if (register) sheets.push(...register.sheets);
+  }
+  if (selected.has('funds')) {
+    sheets.push(financeActivitySheet(input.finance, input.activities, 'incoming'));
+  }
+  if (selected.has('expenses')) {
+    sheets.push(financeActivitySheet(input.finance, input.activities, 'outgoing'));
+  }
+  if (selected.has('funds') || selected.has('expenses')) {
+    sheets.push(financeByMonthSheet(input.finance));
+  }
+  if (selected.has('students')) {
+    const students = buildStudentHoursExport(reports, context);
+    if (students) sheets.push(...students.sheets);
+  }
+  if (selected.has('sessionAttendance')) {
+    const attendance = buildSessionAttendanceExport(reports, context);
+    if (attendance) sheets.push(...attendance.sheets);
+  }
+  if (selected.has('meetings')) {
+    const meetings = buildMeetingAttendanceExport(reports, context);
+    if (meetings) sheets.push(...meetings.sheets);
+  }
+
+  return baseDocument(context, {
+    fileNameBase: 'nss-report',
+    title: 'NSS combined report',
+    yearLabel: reports.selectedYear.label,
+    filters: applyFilters(reports),
+    sheets: uniqueSheets(sheets),
   });
 }
 

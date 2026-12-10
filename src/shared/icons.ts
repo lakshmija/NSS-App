@@ -30,6 +30,7 @@ import info from '@material-symbols/svg-400/outlined/info.svg?raw';
 import lightMode from '@material-symbols/svg-400/outlined/light_mode.svg?raw';
 import lock from '@material-symbols/svg-400/outlined/lock.svg?raw';
 import moreHoriz from '@material-symbols/svg-400/outlined/more_horiz.svg?raw';
+import payments from '@material-symbols/svg-400/outlined/payments.svg?raw';
 import person from '@material-symbols/svg-400/outlined/person.svg?raw';
 import receiptLong from '@material-symbols/svg-400/outlined/receipt_long.svg?raw';
 import refresh from '@material-symbols/svg-400/outlined/refresh.svg?raw';
@@ -70,6 +71,7 @@ const ICONS = {
   lightMode,
   lock,
   moreHoriz,
+  payments,
   person,
   receiptLong,
   refresh,

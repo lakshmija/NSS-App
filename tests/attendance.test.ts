@@ -190,16 +190,16 @@ describe('activity attendance', () => {
     expect(secondRows[0]?.status).toBe('absent');
   });
 
-  it('never records attendance against a main activity session', async () => {
+  it('records attendance against a root activity session', async () => {
     const { repository, mainSession, student } = await fixture();
-    await expect(
-      repository.setActivityAttendance({
-        sessionId: mainSession.id,
-        studentId: student.id,
-        status: 'present',
-      }),
-    ).rejects.toMatchObject({ code: 'main-activity-attendance' });
-    await expect(repository.listActivityAttendance()).resolves.toHaveLength(0);
+    await repository.setActivityAttendance({
+      sessionId: mainSession.id,
+      studentId: student.id,
+      status: 'present',
+    });
+    const rows = await repository.listActivityAttendance(mainSession.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.status).toBe('present');
   });
 
   it('rejects a student who is not enrolled in the session academic year', async () => {

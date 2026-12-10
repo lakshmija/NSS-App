@@ -178,12 +178,8 @@ export function createAttendanceRepository(
   async function assertSessionAttendanceAllowed(sessionId: string) {
     const session = await readSession(sessionId);
     const activity = await readActivity(session.activityId);
-    if (activity.parentActivityId === null) {
-      throw new AttendanceRepositoryError(
-        'main-activity-attendance',
-        'Attendance is recorded only for subactivity sessions, never for a main activity.',
-      );
-    }
+    // Sessions are the attendance unit. A recorded activity without children is
+    // still a real session, so it can be marked present.
     if (activity.status === 'archived') {
       throw new AttendanceRepositoryError(
         'activity-archived',

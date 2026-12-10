@@ -39,18 +39,6 @@ function persistenceTitle(storage: StorageSnapshot): string {
   return storage.supported ? 'Persistence status unknown' : 'Storage API unavailable';
 }
 
-function persistenceSupport(storage: StorageSnapshot): string {
-  if (storage.persisted === true) {
-    return 'The browser should keep this origin’s data unless you clear it. Keep a manual backup for device loss.';
-  }
-  if (storage.persisted === false) {
-    return 'The browser may evict local data under storage pressure. Keep a manual backup for device loss or reset.';
-  }
-  return storage.supported
-    ? 'This browser did not report whether storage is persistent.'
-    : 'This browser does not expose the Storage API. Data still stays on this device.';
-}
-
 function usageText(storage: StorageSnapshot): string {
   if (storage.usageBytes === null && storage.quotaBytes === null) {
     return 'Usage information unavailable';
@@ -69,7 +57,6 @@ function field(
   label: string,
   value: string,
   maxLength: number,
-  supportingText: string,
   error: string | undefined,
 ): string {
   return `
@@ -79,7 +66,6 @@ function field(
       label="${label}"
       value="${escapeHtml(value)}"
       maxlength="${maxLength}"
-      supporting-text="${supportingText}"
       ${error ? `error error-text="${escapeHtml(error)}"` : ''}
     ></md-outlined-text-field>
   `;
@@ -93,13 +79,10 @@ export function renderSettings(view: SettingsView): string {
       ? 'Install NSS Officer Desk'
       : 'Install from your browser';
 
-  const installSupport = view.installed
-    ? 'Launches in standalone mode with no browser chrome.'
-    : view.canInstall
-      ? 'Get a full-screen, offline experience with its own app icon.'
-      : view.isIos
-        ? 'On iPhone or iPad, use Share → Add to Home Screen.'
-        : 'Open this page in Chrome or Edge to use the install prompt.';
+  const installSupport =
+    !view.installed && !view.canInstall && view.isIos
+      ? 'On iPhone or iPad, use Share → Add to Home Screen.'
+      : '';
 
   const installAction =
     view.canInstall && !view.installed
@@ -120,12 +103,7 @@ export function renderSettings(view: SettingsView): string {
   return `
     <div class="page page--settings" data-testid="settings-page">
       <header class="page-heading">
-        <div>
-          <h1 class="page-heading__title">Settings</h1>
-          <p class="page-heading__support">
-            Unit profile, report headers, appearance and local storage.
-          </p>
-        </div>
+        <h1 class="page-heading__title">Settings</h1>
         <span class="badge">${configured ? 'Configured' : 'Setup needed'}</span>
       </header>
 
@@ -144,10 +122,6 @@ export function renderSettings(view: SettingsView): string {
       <section class="settings-group" aria-labelledby="unit-profile-heading">
         <div class="settings-group__header">
           <h2 class="settings-group__title" id="unit-profile-heading">Unit profile</h2>
-          <p class="settings-group__body">
-            Stored in IndexedDB on this device. These values become report-header
-            defaults; no data is uploaded.
-          </p>
         </div>
         <form class="settings-form" id="settings-form" novalidate>
           ${field(
@@ -155,7 +129,6 @@ export function renderSettings(view: SettingsView): string {
             'School name',
             view.profile.schoolName,
             160,
-            'For example, the full name of your higher secondary school.',
             view.fieldErrors.schoolName,
           )}
           ${field(
@@ -163,7 +136,6 @@ export function renderSettings(view: SettingsView): string {
             'NSS unit number',
             view.profile.nssUnitNumber,
             40,
-            'The unit number supplied by your programme office.',
             view.fieldErrors.nssUnitNumber,
           )}
           ${field(
@@ -171,7 +143,6 @@ export function renderSettings(view: SettingsView): string {
             'Programme Officer name',
             view.profile.programmeOfficerName,
             120,
-            'Printed as the Programme Officer on future reports.',
             view.fieldErrors.programmeOfficerName,
           )}
           ${field(
@@ -179,7 +150,6 @@ export function renderSettings(view: SettingsView): string {
             'Report header note',
             view.profile.reportHeaderNote,
             300,
-            'Optional extra line for future report headers. Leave blank if unused.',
             view.fieldErrors.reportHeaderNote,
           )}
           <div class="settings-form__actions">
@@ -206,38 +176,22 @@ export function renderSettings(view: SettingsView): string {
       <section class="settings-group" aria-labelledby="appearance-heading">
         <div class="settings-group__header">
           <h2 class="settings-group__title" id="appearance-heading">Appearance</h2>
-          <p class="settings-group__body">
-            Material 3 colour roles adapt to your choice. The theme preference is
-            a non-sensitive UI setting stored in localStorage.
-          </p>
         </div>
         <div class="theme-options" role="radiogroup" aria-label="Theme">
           ${themeOption('system', 'System', 'Follow the device setting', 'contrast', view.themeMode)}
           ${themeOption('light', 'Light', 'Always use the light palette', 'lightMode', view.themeMode)}
           ${themeOption('dark', 'Dark', 'Always use the dark palette', 'darkMode', view.themeMode)}
         </div>
-        <div class="palette" aria-hidden="true">
-          <span class="palette__swatch palette__swatch--primary"></span>
-          <span class="palette__swatch palette__swatch--secondary"></span>
-          <span class="palette__swatch palette__swatch--tertiary"></span>
-          <span class="palette__swatch palette__swatch--container"></span>
-          <span class="palette__swatch palette__swatch--surface"></span>
-        </div>
       </section>
 
       <section class="settings-group" aria-labelledby="storage-heading">
         <div class="settings-group__header">
           <h2 class="settings-group__title" id="storage-heading">Local storage</h2>
-          <p class="settings-group__body">
-            NSS records live in IndexedDB in this browser profile. There is no
-            server copy.
-          </p>
         </div>
         <div class="settings-row">
           <span class="settings-row__icon">${icon(view.storage.persisted ? 'database' : 'storage')}</span>
           <div class="settings-row__text">
             <span class="settings-row__title">${persistenceTitle(view.storage)}</span>
-            <span class="settings-row__support">${persistenceSupport(view.storage)}</span>
           </div>
           ${
             view.storage.supported && view.storage.persisted !== true
@@ -262,9 +216,6 @@ export function renderSettings(view: SettingsView): string {
           <span class="settings-row__icon">${icon('database')}</span>
           <div class="settings-row__text">
             <span class="settings-row__title">IndexedDB schema</span>
-            <span class="settings-row__support">
-              Versioned Dexie database · NSS records persisted locally
-            </span>
           </div>
         </div>
       </section>
@@ -272,20 +223,11 @@ export function renderSettings(view: SettingsView): string {
       <section class="settings-group" aria-labelledby="backup-heading">
         <div class="settings-group__header">
           <h2 class="settings-group__title" id="backup-heading">Backup and restore</h2>
-          <p class="settings-group__body">
-            Optional full snapshot of the NSS records stored on this device. A
-            backup file is validated and integrity-checked before it can be
-            restored.
-          </p>
         </div>
         <div class="settings-row">
           <span class="settings-row__icon">${icon('cloudDone')}</span>
           <div class="settings-row__text">
             <span class="settings-row__title">Create backup</span>
-            <span class="settings-row__support">
-              Downloads a versioned JSON file of every local record. No data
-              leaves the device.
-            </span>
           </div>
           <md-outlined-button data-action="create-backup" ${view.backup?.busy ? 'disabled' : ''}>
             ${icon('download', { slot: 'icon' })}
@@ -296,10 +238,6 @@ export function renderSettings(view: SettingsView): string {
           <span class="settings-row__icon">${icon('cloudOff')}</span>
           <div class="settings-row__text">
             <span class="settings-row__title">Restore from a backup file</span>
-            <span class="settings-row__support">
-              The file is validated and integrity-checked before anything is
-              written.
-            </span>
           </div>
           <label class="field-label" for="backup-file-input">Backup JSON file</label>
           <input
@@ -333,15 +271,12 @@ export function renderSettings(view: SettingsView): string {
       <section class="settings-group" aria-labelledby="install-heading">
         <div class="settings-group__header">
           <h2 class="settings-group__title" id="install-heading">Install</h2>
-          <p class="settings-group__body">
-            NSS installs straight from the browser. No store account needed.
-          </p>
         </div>
         <div class="settings-row">
           <span class="settings-row__icon">${icon(view.installed ? 'checkCircle' : 'download')}</span>
           <div class="settings-row__text">
             <span class="settings-row__title">${installTitle}</span>
-            <span class="settings-row__support">${installSupport}</span>
+            ${installSupport ? `<span class="settings-row__support">${installSupport}</span>` : ''}
           </div>
           ${installAction}
         </div>
@@ -355,44 +290,9 @@ export function renderSettings(view: SettingsView): string {
           <span class="settings-row__icon">${icon('info')}</span>
           <div class="settings-row__text">
             <span class="settings-row__title">NSS Officer Desk · v${escapeHtml(view.version)}</span>
-            <span class="settings-row__support">
-              Local-first foundation · no backend, accounts or telemetry
-            </span>
-          </div>
-        </div>
-        <div class="settings-row">
-          <span class="settings-row__icon">${icon(view.offlineReady ? 'cloudDone' : 'sync')}</span>
-          <div class="settings-row__text">
-            <span class="settings-row__title">Offline app shell</span>
-            <span class="settings-row__support">
-              ${
-                view.offlineReady
-                  ? 'Cache ready — the full app shell works offline.'
-                  : view.swRegistered
-                    ? 'Registered — precaching the app shell.'
-                    : 'Registers after the first production load.'
-              }
-            </span>
-          </div>
-        </div>
-        <div class="settings-row">
-          <span class="settings-row__icon">${icon(view.online ? 'wifi' : 'wifiOff')}</span>
-          <div class="settings-row__text">
-            <span class="settings-row__title">Network</span>
-            <span class="settings-row__support">
-              ${
-                view.online
-                  ? 'Online — no third-party requests are made.'
-                  : 'Offline — serving the cached app shell.'
-              }
-            </span>
           </div>
         </div>
       </section>
-
-      <footer class="page-footer">
-        ${icon('lock')} No accounts. No servers. No telemetry.
-      </footer>
     </div>
   `;
 }
@@ -405,10 +305,6 @@ function backupPreviewMarkup(backup: BackupView | undefined): string {
         <span class="settings-row__icon">${icon('info')}</span>
         <div class="settings-row__text">
           <span class="settings-row__title">No backup file selected</span>
-          <span class="settings-row__support">
-            Create a backup or choose a saved NSS Officer Desk JSON file to
-            preview before restoring.
-          </span>
         </div>
       </div>
     `;

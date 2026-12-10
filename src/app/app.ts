@@ -26,6 +26,7 @@ import { createDatabase, type NssDatabase } from '../data/db';
 import { removeLegacyTaskStorage } from '../data/legacy';
 import {
   createDefaultUnitProfile,
+  isUnitProfileConfigured,
   type UnitProfile,
   type UnitProfileInput,
 } from '../domain/settings';
@@ -40,6 +41,7 @@ import { renderFinance } from '../features/finance/finance-page';
 import {
   buildActivityRegisterExport,
   buildAnnualProgressExport,
+  buildCombinedReportExport,
   buildFinancialStatementExport,
   buildFundraiserExport,
   buildMeetingAttendanceExport,
@@ -57,7 +59,10 @@ import { downloadExport } from '../features/exports/export-service';
 import { BackupController } from '../features/backup/backup-controller';
 import { renderMore } from '../features/more/more-page';
 import { ReportsController } from '../features/reports/reports-controller';
-import { renderReports } from '../features/reports/reports-page';
+import {
+  renderReports,
+  type ReportSection,
+} from '../features/reports/reports-page';
 import { StudentsController } from '../features/students/students-controller';
 import { renderStudents } from '../features/students/students-page';
 import { saveSettingsProfile } from '../features/settings/settings-actions';
@@ -175,7 +180,7 @@ export class NssApp extends HTMLElement {
     this.studentRepository = createStudentRepository(this.db);
     this.attendanceRepository = createAttendanceRepository(this.db);
     this.financeRepository = createFinanceRepository(this.db);
-    this.actionPlan = new ActionPlanController(this.actionPlanRepository, this.activityRepository, this.attendanceRepository, {
+    this.actionPlan = new ActionPlanController(this.actionPlanRepository, this.activityRepository, this.attendanceRepository, this.financeRepository, {
       onChange: () => this.renderRoute(),
     });
     this.students = new StudentsController(
@@ -361,12 +366,11 @@ export class NssApp extends HTMLElement {
         main.innerHTML = renderDashboard({
           profile: this.profile,
           profileError: this.profileError,
-          storage: this.storageSnapshot,
-          online: this.isOnline,
-          offlineReady: this.offlineReady,
-          version: __APP_VERSION__,
           plan: this.actionPlan.dashboardPlan(),
           hasYears: this.actionPlan.hasYears(),
+          activities: this.actionPlan.dashboardActivities(),
+          sessions: this.actionPlan.dashboardSessions(),
+          studentCount: this.students.activeStudentCount(),
         });
         break;
       case 'action-plan':
@@ -419,25 +423,7 @@ export class NssApp extends HTMLElement {
 
   private updateChrome(): void {
     const title = ROUTE_TITLES[this.route];
-    const appTitle = this.querySelector<HTMLElement>('#app-title');
-    if (appTitle) appTitle.textContent = title;
     document.title = `${title} · NSS Officer Desk`;
-
-    const dot = this.querySelector<HTMLElement>('#status-dot');
-    const statusLabel = this.querySelector<HTMLElement>('#status-label');
-    if (dot && statusLabel) {
-      const ready = this.offlineReady;
-      dot.className = `status-dot${ready ? ' status-dot--ready' : ''}`;
-      statusLabel.textContent = !this.isOnline
-        ? ready
-          ? 'Offline · cached app'
-          : 'Offline · shell not cached'
-        : ready
-          ? 'Online · ready offline'
-          : this.swRegistered
-            ? 'Online · caching shell'
-            : 'Online · local-first';
-    }
 
     for (const button of this.querySelectorAll<HTMLElement>(
       '.nav-bar [data-route]',
@@ -603,6 +589,38 @@ export class NssApp extends HTMLElement {
       return;
     }
 
+    const dashboardActionEl = target.closest<HTMLElement>(
+      '[data-dashboard-action]',
+    );
+    const dashboardAction = dashboardActionEl?.dataset.dashboardAction;
+    if (dashboardAction) {
+      event.preventDefault();
+      const activityId = dashboardActionEl?.dataset.activityId;
+      const sessionId = dashboardActionEl?.dataset.sessionId;
+      if (dashboardAction === 'add-activity') {
+        this.actionPlan.beginAddActivity();
+      } else if (dashboardAction === 'add-session') {
+        this.actionPlan.beginAddSession(activityId);
+      } else if (dashboardAction === 'edit-session' && sessionId) {
+        this.actionPlan.beginEditSession(sessionId);
+      }
+      this.navigate('activities');
+      return;
+    }
+
+    const attendanceSessionEl = target.closest<HTMLElement>(
+      '[data-attendance-session]',
+    );
+    const attendanceSessionId = attendanceSessionEl?.dataset.attendanceSession;
+    if (attendanceSessionId) {
+      event.preventDefault();
+      this.navigate('attendance');
+      void this.attendance.load().then(() => {
+        this.attendance.openSession(attendanceSessionId);
+      });
+      return;
+    }
+
     const planActionEl = target.closest<HTMLElement>('[data-plan-action]');
     const planAction = planActionEl?.dataset.planAction;
     if (planAction) {
@@ -760,6 +778,24 @@ export class NssApp extends HTMLElement {
       return;
     }
 
+    const reportSection = target.closest<HTMLInputElement>(
+      '[data-report-section]',
+    );
+    if (reportSection) {
+      this.reports.setSection(
+        reportSection.dataset.reportSection as
+          | 'progress'
+          | 'sessions'
+          | 'students'
+          | 'sessionAttendance'
+          | 'meetings'
+          | 'funds'
+          | 'expenses',
+        reportSection.checked,
+      );
+      return;
+    }
+
     const reportsFilter = target.closest<HTMLElement>('[data-reports-filter]');
     const reportsFilterKey = reportsFilter?.dataset.reportsFilter;
     if (
@@ -868,6 +904,7 @@ export class NssApp extends HTMLElement {
       reportHeaderNote: readProfileField(form, 'reportHeaderNote'),
     };
 
+    const wasConfigured = isUnitProfileConfigured(this.profile);
     this.settingsSaving = true;
     this.settingsSaved = false;
     this.settingsFieldErrors = {};
@@ -890,6 +927,9 @@ export class NssApp extends HTMLElement {
       this.settingsSaved = true;
       this.renderRoute();
       this.showSnackbar('Unit profile saved on this device.');
+      // First-time setup only: move on to the action-plan step. Later edits
+      // from Settings stay on the Settings page.
+      if (!wasConfigured) this.navigate('dashboard');
     });
   };
 
@@ -932,6 +972,31 @@ export class NssApp extends HTMLElement {
         return buildSessionAttendanceExport(this.reports.view(), context);
       case 'report-meetings':
         return buildMeetingAttendanceExport(this.reports.view(), context);
+      case 'report-all':
+        return buildCombinedReportExport(
+          {
+            reports: this.reports.view(),
+            activities: this.actionPlan.activitiesView(),
+            plan: this.actionPlan.view(),
+            finance: this.finance.view(),
+            sections: this.reports.selectedSections(),
+          },
+          context,
+        );
+      case 'section-progress':
+      case 'section-sessions':
+      case 'section-funds':
+      case 'section-expenses':
+        return buildCombinedReportExport(
+          {
+            reports: this.reports.view(),
+            activities: this.actionPlan.activitiesView(),
+            plan: this.actionPlan.view(),
+            finance: this.finance.view(),
+            sections: [target.slice('section-'.length) as ReportSection],
+          },
+          context,
+        );
       case 'student-register':
         return buildStudentRegisterExport(this.students.view(), context);
       case 'financial-statement':
@@ -1112,20 +1177,6 @@ export class NssApp extends HTMLElement {
   private shellTemplate(): string {
     return `
       <div class="app-shell" data-testid="app-shell">
-        <header class="app-bar" id="app-bar">
-          <span class="app-bar__mark" aria-hidden="true">${icon('school')}</span>
-          <div class="app-bar__text">
-            <span class="app-bar__title" id="app-title">NSS Officer Desk</span>
-            <span class="app-bar__subtitle" id="app-status">
-              <span class="status-dot" id="status-dot"></span>
-              <span id="status-label" data-testid="status-label">Starting…</span>
-            </span>
-          </div>
-          <md-icon-button id="theme-toggle" aria-label="Switch theme">
-            ${icon('darkMode')}
-          </md-icon-button>
-        </header>
-
         <main class="app-main" id="main" tabindex="-1"></main>
 
         <nav class="nav-bar" aria-label="Primary">

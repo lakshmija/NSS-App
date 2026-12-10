@@ -41,13 +41,14 @@ test('shell loads, action plans persist and the app reopens offline', async ({
   await page.goto('/');
   await expect(page.getByTestId('app-shell')).toBeVisible();
   await expect(
-    page.getByRole('heading', { name: 'Your NSS records, on your device' }),
+    page.getByRole('heading', { name: 'Home' }),
   ).toBeVisible();
   await expect(page.getByTestId('profile-callout')).toBeVisible();
 
   const nav = page.locator('.nav-bar');
 
-  await nav.getByRole('button', { name: 'Plan' }).click();
+  await nav.getByRole('button', { name: 'More' }).click();
+  await page.locator('.link-list__item[data-route="action-plan"]').click();
   await expect(page.getByTestId('action-plan-page')).toBeVisible();
   await expect(
     page.getByText('No academic year exists yet.'),
@@ -169,12 +170,12 @@ test('shell loads, action plans persist and the app reopens offline', async ({
     page.getByRole('heading', { name: 'Activities' }),
   ).toBeVisible();
   await expect(
-    page.getByRole('heading', { name: 'Activity register' }),
+    page.getByRole('heading', { name: 'Sessions' }),
   ).toBeVisible();
 
   await page.getByTestId('start-add-activity').click();
   await expect(
-    page.getByRole('heading', { name: 'Record activity' }),
+    page.getByRole('heading', { name: 'New activity' }),
   ).toBeVisible();
   await page
     .locator('md-outlined-text-field[name="name"] input')
@@ -184,47 +185,34 @@ test('shell loads, action plans persist and the app reopens offline', async ({
   );
   await page.getByTestId('save-activity').click();
   await expect(page.locator('[data-plan-status]')).toContainText(
-    'Activity recorded.',
+    'Activity recorded. Add its first session below.',
   );
-  await expect(page.getByTestId('activity-card')).toBeVisible();
-  await expect(page.getByTestId('activity-card')).toContainText('Health Camp');
+  await expect(
+    page.getByTestId('activity-row').filter({ hasText: 'Health Camp' }),
+  ).toBeVisible();
 
-  // A session must belong to an activity. Subactivity sessions are the only
-  // place attendance can be marked.
-  await page.getByTestId('start-add-activity').click();
-  await page
-    .locator('md-outlined-text-field[name="name"] input')
-    .fill('Health Camp Team');
-  await page.locator('select[name="activityType"]').selectOption(
-    'community_service',
-  );
-  await page
-    .locator('select[name="parentActivityId"]')
-    .selectOption({ label: 'Health Camp' });
-  await page.getByTestId('save-activity').click();
-  await expect(page.locator('[data-plan-status]')).toContainText(
-    'Subactivity recorded.',
-  );
-
-  const subActivityCard = page
-    .getByTestId('activity-card')
-    .filter({ hasText: 'Health Camp Team' })
-    .first();
-  await subActivityCard
-    .locator('summary')
-    .filter({ hasText: 'Record a session' })
-    .click();
-  await subActivityCard
+  // Adding an activity opens its add-session form. The session carries a
+  // description and is the unit attendance is marked against.
+  const addSessionForm = page.locator('form[data-plan-form="save-session"]');
+  await expect(addSessionForm).toBeVisible();
+  await addSessionForm
     .locator('md-outlined-text-field[name="sessionDate"] input')
     .fill('2027-09-12');
-  await subActivityCard
+  await addSessionForm
     .locator('md-outlined-text-field[name="sessionHours"] input')
     .fill('2');
-  await subActivityCard.getByRole('button', { name: 'Save session' }).click();
+  await addSessionForm
+    .locator('md-outlined-text-field[name="sessionDescription"] input')
+    .fill('Cleared the canal bank');
+  await addSessionForm.getByRole('button', { name: 'Save session' }).click();
   await expect(page.locator('[data-plan-status]')).toContainText('Session saved.');
-  await expect(subActivityCard).toContainText('2 h');
+  const activitySessionRow = page.getByTestId('activity-session-row');
+  await expect(activitySessionRow).toContainText('2 h');
+  await expect(activitySessionRow).toContainText('Cleared the canal bank');
+  await expect(activitySessionRow).toContainText('Health Camp');
 
-  await nav.getByRole('button', { name: 'Students' }).click();
+  await nav.getByRole('button', { name: 'More' }).click();
+  await page.locator('.link-list__item[data-route="students"]').click();
   await expect(page.getByTestId('students-page')).toBeVisible();
   await expect(page.getByTestId('students-empty')).toBeVisible();
   await page.getByTestId('start-add-student').click();
@@ -268,13 +256,11 @@ test('shell loads, action plans persist and the app reopens offline', async ({
   );
   await expect(page.getByTestId('student-card')).toHaveCount(1);
 
-  await nav.getByRole('button', { name: 'More' }).click();
-  await expect(page.getByTestId('more-page')).toBeVisible();
-  await page.locator('.link-list__item[data-route="attendance"]').click();
+  await nav.getByRole('button', { name: 'Attendance' }).click();
   await expect(page.getByTestId('attendance-page')).toBeVisible();
   await page
     .getByTestId('attendance-subactivity-select')
-    .selectOption({ label: 'Health Camp Team' });
+    .selectOption({ label: 'Health Camp' });
   await page.getByTestId('attendance-session-select').selectOption({ index: 0 });
 
   const sessionRow = page
@@ -317,7 +303,8 @@ test('shell loads, action plans persist and the app reopens offline', async ({
   // M7: the annual progress export reads the same shared plan projection as
   // the on-screen dashboard and action-plan totals, then reports the local
   // file as downloaded.
-  await nav.getByRole('button', { name: 'Plan' }).click();
+  await nav.getByRole('button', { name: 'More' }).click();
+  await page.locator('.link-list__item[data-route="action-plan"]').click();
   const exportBox = page.getByTestId('annual-progress-export');
   await expect(exportBox).toBeVisible();
   await exportBox.getByRole('button', { name: 'Export PDF' }).click();
@@ -339,7 +326,10 @@ test('shell loads, action plans persist and the app reopens offline', async ({
   );
   await page.getByTestId('reports-tab-sessions').click();
   await expect(page.getByTestId('session-report-row')).toContainText(
-    'Health Camp Team',
+    'Health Camp',
+  );
+  await expect(page.getByTestId('session-report-row')).toContainText(
+    'Cleared the canal bank',
   );
   await page.getByTestId('reports-tab-meetings').click();
   await expect(page.getByTestId('meeting-report-row')).toContainText(
@@ -364,9 +354,15 @@ test('shell loads, action plans persist and the app reopens offline', async ({
     .fill('NSS Annual Report');
 
   await page.getByTestId('save-settings').click();
-  await expect(page.locator('[data-settings-status]')).toHaveText(
-    'Saved on this device.',
-  );
+  // First-time profile setup advances to Home; it is never asked for again.
+  await expect(page.getByTestId('dashboard-page')).toBeVisible();
+  await expect(page.getByTestId('profile-callout')).toHaveCount(0);
+  await nav.getByRole('button', { name: 'More' }).click();
+  await page.locator('.link-list__item[data-route="settings"]').click();
+  await expect(page.getByTestId('settings-page')).toBeVisible();
+  await expect(
+    page.locator('md-outlined-text-field[name="schoolName"] input'),
+  ).toHaveValue(SCHOOL_NAME);
 
   // M8: create a local backup, preview it, cancel safely and merge it back.
   // The merge only adds missing rows, so the saved settings stay unchanged.
@@ -413,10 +409,6 @@ test('shell loads, action plans persist and the app reopens offline', async ({
     page.locator('md-outlined-text-field[name="nssUnitNumber"] input'),
   ).toHaveValue(UNIT_NUMBER);
 
-  await expect(page.getByTestId('status-label')).toContainText(
-    /ready offline/i,
-    { timeout: 30_000 },
-  );
   await page.waitForFunction(
     () => navigator.serviceWorker?.controller !== null,
     undefined,
@@ -430,9 +422,9 @@ test('shell loads, action plans persist and the app reopens offline', async ({
   await expect(
     page.locator('md-outlined-text-field[name="schoolName"] input'),
   ).toHaveValue(SCHOOL_NAME);
-  await expect(page.getByTestId('status-label')).toContainText('Offline');
 
-  await nav.getByRole('button', { name: 'Plan' }).click();
+  await nav.getByRole('button', { name: 'More' }).click();
+  await page.locator('.link-list__item[data-route="action-plan"]').click();
   await expect(page.getByTestId('action-plan-page')).toBeVisible();
   await expect(page.getByTestId('year-card')).toContainText('2027-28');
   await expect(page.getByRole('heading', { name: 'Induction Programme' })).toBeVisible();
@@ -440,16 +432,16 @@ test('shell loads, action plans persist and the app reopens offline', async ({
 
   await nav.getByRole('button', { name: 'Home' }).click();
   await expect(page.getByTestId('dashboard-page')).toBeVisible();
-  await expect(page.getByText(SCHOOL_NAME)).toBeVisible();
   await expect(page.getByText('Annual plan progress')).toBeVisible();
+  await expect(page.getByTestId('last-activity')).toContainText('Health Camp');
 
   // Student and attendance records survive a reload while offline.
-  await nav.getByRole('button', { name: 'Students' }).click();
+  await nav.getByRole('button', { name: 'More' }).click();
+  await page.locator('.link-list__item[data-route="students"]').click();
   await expect(page.getByTestId('student-card')).toContainText('Anita Example');
   await expect(page.getByTestId('student-card')).toContainText('NSS-001');
 
-  await nav.getByRole('button', { name: 'More' }).click();
-  await page.locator('.link-list__item[data-route="attendance"]').click();
+  await nav.getByRole('button', { name: 'Attendance' }).click();
   await expect(page.getByTestId('attendance-page')).toBeVisible();
   await expect(
     page

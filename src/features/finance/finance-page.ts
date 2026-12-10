@@ -209,14 +209,6 @@ function transactionForm(
       <h3 class="form-title">
         ${editing ? 'Correct posted transaction' : 'Post incoming or outgoing transaction'}
       </h3>
-      ${
-        editing
-          ? `<p class="form-help">
-              The original row is kept. Saving posts a reversal and a replacement with
-              this reason, date and reference.
-            </p>`
-          : ''
-      }
       <div class="select-row">
         <label class="field-label" for="finance-direction">Direction</label>
         <select class="select-field" id="finance-direction" name="direction">
@@ -232,7 +224,6 @@ function transactionForm(
       ${field('amount', 'Amount in rupees', formatPaiseAsRupeeInput(original?.amountPaise ?? null), {
         inputMode: 'decimal',
         required: true,
-        supportingText: 'Stored as integer paise. Zero and negative amounts are rejected.',
         error: view.fieldErrors.amount,
       })}
       ${field('transactionDate', 'Transaction date', dateValue, {
@@ -273,7 +264,6 @@ function transactionForm(
       })}
       ${field('paymentMode', 'Payment mode (optional)', original?.paymentMode ?? '', {
         maxLength: 80,
-        supportingText: 'For example cash, UPI, cheque. No bank balance is stored.',
         error: view.fieldErrors.paymentMode,
       })}
       ${textArea('notes', 'Notes (optional)', original?.notes ?? '', view.fieldErrors.notes)}
@@ -522,10 +512,6 @@ function fundingAssignment(view: FinanceView): string {
                   ${selectOptions(fundingChoices(true), activity.fundingCategory ?? '')}
                 </select>
               </div>
-              <p class="form-help">
-                Subactivities inherit this category. A linked transaction that uses a
-                different category is rejected.
-              </p>
             </article>`;
         })
         .join('')}
@@ -590,9 +576,6 @@ function expenseCategoryForm(
         required: true,
         error: view.fieldErrors.expenseCategoryName,
       })}
-      <p class="form-help">
-        Renaming keeps the stable category id, so existing entries stay linked.
-      </p>
       <div class="form-actions">
         <md-filled-button type="submit" ${view.saving ? 'disabled' : ''}>
           ${icon('save', { slot: 'icon' })}
@@ -681,17 +664,11 @@ function statementTab(view: FinanceView): string {
         </div>
       </div>
       ${statementTotals(view)}
-      <p class="form-help">
-        Every posted row stays in the statement, including reversals and replacements,
-        so corrections net correctly and remain auditable. No opening balance or bank
-        balance is stored or shown.
-      </p>
     </section>
 
     <section class="section" aria-labelledby="finance-filters-heading">
       <div class="section__header">
         <h2 class="section__title" id="finance-filters-heading">Statement filters</h2>
-        <span class="section__meta">Applied filters are shown explicitly</span>
       </div>
       ${filterControls(view)}
     </section>
@@ -700,7 +677,6 @@ function statementTab(view: FinanceView): string {
       <div class="section__header">
         <div>
           <h2 class="section__title" id="finance-entries-heading">Itemised entries</h2>
-          <span class="section__meta">Incoming and outgoing transactions</span>
         </div>
         <md-outlined-button
           data-finance-action="start-add-transaction"
@@ -735,7 +711,6 @@ function statementTab(view: FinanceView): string {
     <section class="section" aria-labelledby="finance-funding-heading">
       <div class="section__header">
         <h2 class="section__title" id="finance-funding-heading">Event funding categories</h2>
-        <span class="section__meta">One category per main event</span>
       </div>
       ${fundingAssignment(view)}
     </section>
@@ -743,7 +718,6 @@ function statementTab(view: FinanceView): string {
     <section class="section" aria-labelledby="finance-expense-heading">
       <div class="section__header">
         <h2 class="section__title" id="finance-expense-heading">Expense categories</h2>
-        <span class="section__meta">Editable, stable ids</span>
       </div>
       ${expenseCategorySection(view)}
     </section>
@@ -757,10 +731,6 @@ function fundraiserDetailForm(
   return `
     <form class="stack-form" data-finance-form="fundraiser-detail" novalidate>
       <h3 class="form-title">Optional fundraiser details</h3>
-      <p class="form-help">
-        Every field is optional. Figures are descriptive and are checked only when the
-        relevant values are supplied. They never replace ledger income.
-      </p>
       ${field('couponsIssued', 'Coupons issued', detail?.couponsIssued === null || detail?.couponsIssued === undefined ? '' : String(detail.couponsIssued), {
         inputMode: 'numeric',
         error: view.fieldErrors.couponsIssued,
@@ -779,7 +749,6 @@ function fundraiserDetailForm(
       })}
       ${field('collectionAmount', 'Collection recorded in rupees', formatPaiseAsRupeeInput(detail?.collectionAmountPaise ?? null), {
         inputMode: 'decimal',
-        supportingText: 'Descriptive only. Ledger income must be posted as a transaction.',
         error: view.fieldErrors.collectionAmountPaise,
       })}
       ${textArea('fundraiserNotes', 'Fundraiser notes', detail?.notes ?? '', view.fieldErrors.notes)}
@@ -812,10 +781,7 @@ function fundraiserTab(view: FinanceView): string {
   return `
     <section class="section" aria-labelledby="fundraiser-heading">
       <div class="section__header">
-        <div>
-          <h2 class="section__title" id="fundraiser-heading">Fundraiser report</h2>
-          <span class="section__meta">Activities, attendance and linked money</span>
-        </div>
+        <h2 class="section__title" id="fundraiser-heading">Fundraiser report</h2>
       </div>
       <div class="select-row">
         <label class="field-label" for="finance-fundraiser-activity">Main event</label>
@@ -926,14 +892,7 @@ export function renderFinance(view: FinanceView): string {
   return `
     <div class="page page--finance" data-testid="finance-page">
       <header class="page-heading">
-        <div>
-          <h1 class="page-heading__title">Finance</h1>
-          <p class="page-heading__support">
-            Incoming and outgoing transactions in integer paise, editable expense
-            categories, audit-safe corrections and optional fundraiser details.
-          </p>
-        </div>
-        <span class="badge">M6</span>
+        <h1 class="page-heading__title">Finance</h1>
       </header>
 
       ${
@@ -973,7 +932,6 @@ export function renderFinance(view: FinanceView): string {
       <section class="section" aria-labelledby="finance-year-heading">
         <div class="section__header">
           <h2 class="section__title" id="finance-year-heading">Academic year</h2>
-          <span class="section__meta">Transactions belong to one academic year</span>
         </div>
         ${
           view.years.length === 0
@@ -1000,7 +958,7 @@ export function renderFinance(view: FinanceView): string {
         }
         ${
           view.selectedYear?.status === 'archived'
-            ? `<p class="form-help">Archived years are read-only. Reopen the year for correction first.</p>`
+            ? `<p class="form-help">This year is archived.</p>`
             : ''
         }
       </section>
@@ -1030,11 +988,6 @@ export function renderFinance(view: FinanceView): string {
           : fundraiserTab(view)
       }
 
-      <footer class="page-footer">
-        ${icon('lock')} Finance records stay in IndexedDB on this device. Incoming and
-        outgoing totals are independent of activity and student hours, and the
-        difference is recorded flow — never a bank balance.
-      </footer>
     </div>
   `;
 }

@@ -522,6 +522,7 @@ export class FinanceController {
         : 'general',
       expenseCategoryId: readFormField(form, 'expenseCategoryId') || null,
       activityId: readFormField(form, 'activityId') || null,
+      sessionId: readFormField(form, 'sessionId') || null,
       description: readFormField(form, 'description'),
       referenceNumber: readFormField(form, 'referenceNumber'),
       counterparty: readFormField(form, 'counterparty'),

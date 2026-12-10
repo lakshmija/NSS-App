@@ -9,7 +9,7 @@ export interface ExportControlOptions {
   target: string;
   /** Optional test id for the containing actions row. */
   testId?: string;
-  /** Extra explanation shown beside the buttons. */
+  /** Accepted for call-site compatibility; no help text is shown. */
   help?: string;
 }
 
@@ -17,7 +17,6 @@ export function exportControls(options: ExportControlOptions): string {
   const testId = options.testId ?? 'export-actions';
   return `
     <div class="form-actions export-actions" data-testid="${testId}">
-      <span class="form-help">${options.help ?? 'Downloads are created on this device; no data leaves it.'}</span>
       <md-outlined-button type="button" data-export="${options.target}" data-export-format="pdf">
         Export PDF
       </md-outlined-button>
@@ -58,10 +57,6 @@ export function reportExportOptions(): string {
           <span>Meeting present/absent counts</span>
         </label>
       </fieldset>
-      <p class="form-help">
-        Totals always cover every filtered student; hiding a column only changes
-        the file layout.
-      </p>
     </div>
   `;
 }

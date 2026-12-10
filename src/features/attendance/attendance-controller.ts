@@ -116,7 +116,7 @@ export class AttendanceController {
       ? this.activities.filter((activity) => activity.actionPlanId === plan.id)
       : [];
     const subActivities = activities
-      .filter((activity) => activity.parentActivityId !== null)
+      .slice()
       .sort((left, right) => left.sortOrder - right.sortOrder);
     const selectedSubActivity =
       subActivities.find(
@@ -211,6 +211,17 @@ export class AttendanceController {
 
   selectSession(sessionId: string): void {
     this.selectedSessionId = sessionId;
+    this.clearMessages();
+    this.emit();
+  }
+
+  /** Jump straight to one session from the Activities screen. */
+  openSession(sessionId: string): void {
+    const session = this.sessions.find((item) => item.id === sessionId);
+    if (!session) return;
+    this.selectedSubActivityId = session.activityId;
+    this.selectedSessionId = session.id;
+    this.tab = 'sessions';
     this.clearMessages();
     this.emit();
   }

@@ -116,14 +116,12 @@ function enrollmentStatusSelect(
 function studentFields(
   view: StudentsView,
   student: Student | null,
-  prefix: string,
 ): string {
   return `
     ${field('enrollmentNumber', 'Enrollment number', student?.enrollmentNumber ?? '', {
       maxLength: 60,
       required: true,
       error: view.fieldErrors.enrollmentNumber,
-      supportingText: 'Unique after trimming and ignoring letter case.',
     })}
     ${field('name', 'Student name', student?.name ?? '', {
       maxLength: 160,
@@ -138,7 +136,6 @@ function studentFields(
       maxLength: 30,
       type: 'tel',
       error: view.fieldErrors.phone,
-      supportingText: 'Never logged or sent off this device.',
     })}
     ${field('dateOfBirth', 'School date of birth (optional)', student?.dateOfBirth ?? '', {
       type: 'date',
@@ -156,10 +153,6 @@ function studentFields(
       type: 'date',
       error: view.fieldErrors.nssEnrollmentDate,
     })}
-    <p class="form-help">
-      Identity fields stay with the student. Grade, stream, batch and status are
-      stored per academic year (${escapeHtml(prefix)}).
-    </p>
   `;
 }
 
@@ -173,7 +166,6 @@ function enrollmentFields(
       maxLength: 60,
       required: true,
       error: view.fieldErrors.batchLabel,
-      supportingText: 'For example Plus One or Plus Two. Two consecutive batches may be active.',
     })}
     ${field('grade', 'Grade / class (optional)', enrollment?.grade ?? '', {
       maxLength: 40,
@@ -200,7 +192,7 @@ function addStudentForm(view: StudentsView): string {
   return `
     <form class="stack-form" data-students-form="add-student" data-testid="add-student-form" novalidate>
       <h3 class="form-title">Add a student to ${escapeHtml(view.selectedYear.label)}</h3>
-      ${studentFields(view, null, view.selectedYear.label)}
+      ${studentFields(view, null)}
       <h4 class="form-subtitle">Enrolment for this year</h4>
       ${enrollmentFields(view, null, view.selectedYear)}
       <div class="form-actions">
@@ -218,7 +210,7 @@ function editStudentForm(view: StudentsView, student: Student): string {
   return `
     <form class="stack-form" data-students-form="edit-student" data-student-id="${student.id}" novalidate>
       <h3 class="form-title">Edit student details</h3>
-      ${studentFields(view, student, 'enrolment is edited separately')}
+      ${studentFields(view, student)}
       <div class="form-actions">
         <md-filled-button type="submit" ${view.saving ? 'disabled' : ''}>
           ${icon('save', { slot: 'icon' })}
@@ -372,10 +364,7 @@ function batchSummary(view: StudentsView): string {
   return `
     <section class="section" aria-labelledby="students-batches-heading">
       <div class="section__header">
-        <div>
-          <h2 class="section__title" id="students-batches-heading">Batches this year</h2>
-          <span class="section__meta">Two consecutive batches can be active at once</span>
-        </div>
+        <h2 class="section__title" id="students-batches-heading">Batches this year</h2>
       </div>
       <div class="batch-list">
         ${[...batches.entries()]
@@ -494,11 +483,6 @@ function importSection(view: StudentsView): string {
     <details class="disclosure" ${view.importOpen || view.importFileName ? 'open' : ''}>
       <summary class="disclosure__summary">Import students from Excel or CSV</summary>
       <div class="disclosure__body">
-        <p class="form-help">
-          Upload an .xlsx or .csv list, map its columns, preview every row, then
-          confirm. Nothing is written until you commit, and an existing student is
-          never overwritten. Use the CSV template if you do not have a file.
-        </p>
         <div class="form-actions">
           <md-outlined-button data-students-action="download-template" data-testid="download-student-template">
             ${icon('download', { slot: 'icon' })}
@@ -529,16 +513,11 @@ function importSection(view: StudentsView): string {
           view.importHeaders.length > 0
             ? `<form class="stack-form" id="student-import-form" data-students-form="import-preview" novalidate>
                 <h3 class="form-title">Column mapping and defaults</h3>
-                <p class="form-help">
-                  Map the required enrollment number and student name columns.
-                  Optional columns use the defaults below only when no column is mapped.
-                </p>
                 <div class="mapping-grid">
                   ${STUDENT_IMPORT_FIELDS.map((fieldName) => mappingSelect(fieldName, view)).join('')}
                 </div>
                 ${field('importBatchLabel', 'Default batch label', view.importDefaults.batchLabel, {
                   maxLength: 60,
-                  supportingText: 'Used when no batch column is mapped. Required if the file has no batch column.',
                   error: view.fieldErrors.import,
                 })}
                 ${field('importGrade', 'Default grade / class (optional)', view.importDefaults.grade, {
@@ -572,10 +551,6 @@ function importSection(view: StudentsView): string {
                   </md-filled-button>
                   <md-text-button data-students-action="cancel-import-preview">Cancel preview</md-text-button>
                 </div>
-                <p class="form-help">
-                  Skipped and errored rows write nothing. Commit adds only the ready
-                  rows and reports inserted, skipped and errored counts.
-                </p>
               </section>`
             : ''
         }
@@ -588,19 +563,13 @@ export function renderStudents(view: StudentsView): string {
   const register = view.rows.length
     ? view.rows.map((row) => studentCard(view, row)).join('')
     : `<div class="empty-inline" data-testid="students-empty">
-        No students recorded yet. Add one manually or import a spreadsheet.
-        Nothing is pre-filled with fake students.
+        No students recorded yet.
       </div>`;
 
   return `
     <div class="page page--students" data-testid="students-page">
       <header class="page-heading">
-        <div>
-          <h1 class="page-heading__title">Students</h1>
-          <p class="page-heading__support">
-            Stable identities and year-specific enrolments for two consecutive batches.
-          </p>
-        </div>
+        <h1 class="page-heading__title">Students</h1>
         <span class="badge">${view.rows.length} ${view.rows.length === 1 ? 'student' : 'students'}</span>
       </header>
 
@@ -635,7 +604,6 @@ export function renderStudents(view: StudentsView): string {
       <section class="section" aria-labelledby="students-year-heading">
         <div class="section__header">
           <h2 class="section__title" id="students-year-heading">Academic year</h2>
-          <span class="section__meta">Grade and stream belong to the enrolment</span>
         </div>
         ${
           view.years.length === 0
@@ -655,11 +623,7 @@ export function renderStudents(view: StudentsView): string {
                 view.selectedYear?.status !== 'active'
                   ? `<div class="callout callout--info" role="status">
                       <span class="callout__icon">${icon('lock')}</span>
-                      <p class="callout__body">
-                        This year is archived. Student records remain readable and
-                        history is preserved; enrolments are read-only until the year
-                        is reopened for correction.
-                      </p>
+                      <p class="callout__body">This year is archived.</p>
                     </div>`
                   : ''
               }`
@@ -692,11 +656,6 @@ export function renderStudents(view: StudentsView): string {
       </section>
 
       ${importSection(view)}
-
-      <footer class="page-footer">
-        ${icon('lock')} Two batches can be active at once. Completing a batch preserves
-        every student, attendance record and report.
-      </footer>
     </div>
   `;
 }

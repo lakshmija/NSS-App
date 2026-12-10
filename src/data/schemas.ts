@@ -194,6 +194,7 @@ export const activitySessionSchema = z
       .int()
       .min(1, 'A session needs at least one minute.')
       .max(MAX_DURATION_MINUTES),
+    description: z.string().trim().max(500).default(''),
     createdAt: z.string().min(1),
     updatedAt: z.string().min(1),
   })
@@ -209,6 +210,7 @@ export const sessionInputSchema = z
       .int()
       .min(1, 'A session needs at least one minute.')
       .max(MAX_DURATION_MINUTES),
+    description: z.string().trim().max(500).default(''),
   })
   .strict();
 
@@ -582,6 +584,7 @@ const transactionFieldsSchema = z
     fundingCategory: fundingCategorySchema,
     expenseCategoryId: z.string().min(1).nullable(),
     activityId: z.string().min(1).nullable(),
+    sessionId: z.string().min(1).nullable().default(null),
     description: financeText(500, 'Description'),
     referenceNumber: financeText(120, 'Reference number'),
     counterparty: financeText(160, 'Payee or received-from'),
@@ -594,6 +597,8 @@ function refineStandardTransaction(
   value: {
     direction: 'incoming' | 'outgoing';
     expenseCategoryId: string | null;
+    activityId: string | null;
+    sessionId: string | null;
   },
   context: z.RefinementCtx,
 ): void {
@@ -609,6 +614,13 @@ function refineStandardTransaction(
       code: 'custom',
       path: ['expenseCategoryId'],
       message: 'An incoming transaction cannot carry an expense category.',
+    });
+  }
+  if (value.sessionId !== null && value.activityId === null) {
+    context.addIssue({
+      code: 'custom',
+      path: ['sessionId'],
+      message: 'A session-linked transaction must also link its activity.',
     });
   }
 }

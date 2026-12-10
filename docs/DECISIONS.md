@@ -596,6 +596,59 @@ deliberately if they want the file's version.
 
 ---
 
+## ADR-028 - Session-led workflow: sessions are the attendance and finance unit
+
+**Context:** Officer feedback after `1.0.0` found the activity/subactivity
+hierarchy, repeated profile prompts, busy Home page and documentation-heavy
+screens harder to use on a phone than the job requires. The officer's target
+flow is: one-time setup (profile, action plan, students), then Home shows plan
+progress, the last activity, and a new-activity action; activities are used
+through their dated sessions; finance is recorded from the session/activity
+itself; reports come from the More menu as one combined Excel workbook with
+individual PDFs.
+
+**Decision:**
+
+- Keep the two-level data model and all existing records. The Activities
+  screen is flat and session-led: new activities are created without a parent,
+  sessions carry a description (`description` on `ActivitySession`, schema v7),
+  and the sessions list is the working record. Legacy subactivities keep
+  working and are listed the same way; an activity whose parent was removed
+  stays visible and editable/deletable in the flat lists and exports.
+- Sessions of any recorded activity can carry attendance. Present marks on
+  root-activity sessions now count toward per-student activity hours and the
+  session attendance report (superseding the subactivity-only rule in
+  ADR-024). Parent and child session sums still both count toward plan totals.
+- Finance gains an optional `sessionId` link (schema v7). A session may carry
+  at most one incoming fund-raised entry and any number of expenses; the
+  repository rejects mismatched/duplicate links. A session with recorded
+  money cannot be hard-deleted, mirroring the activity rule.
+- Navigation: Home, Activities, Attendance, More. Action Plan, Students,
+  Finance, Reports and Settings live behind More. Home shows only plan
+  progress, the last recorded activity (add session / add expense or fund)
+  and add-activity. Setup steps appear on Home only until
+  profile/plan/students exist; the first successful profile save advances to
+  Home and later profile edits stay in Settings.
+- Only one editor (activity, session or activity-finance) can be open at a
+  time in the Activities controller. On-screen explanatory paragraphs and
+  field helper texts were removed; labels, values, empty states and errors
+  remain.
+- Reports are template-driven: the officer picks sections in Reports (behind
+  More) and exports one combined Excel workbook (overview front sheet with
+  progress, sessions register with descriptions, funds and expenses sheets
+  with activity and expense type, month-wise finance, per-student and
+  per-student-by-type attendance, per-session attendance). Individual
+  sections and tabs are available as separate PDFs.
+
+**Consequences:** Schema v7 is additive (`description` defaults to empty,
+`sessionId` defaults to `null`), so existing databases migrate in place.
+Older backups remain restorable; session-linked rows are integrity-checked
+on restore. ADR-024's eligibility sentence is superseded by this ADR.
+
+**Status:** Accepted and implemented after `1.0.0` (session-led redesign).
+
+---
+
 ## Assumptions to validate with the officer
 
 1. Academic-year labels and start/end dates are supplied, not inferred from a

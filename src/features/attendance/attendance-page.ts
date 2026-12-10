@@ -201,7 +201,6 @@ function attendanceRoster(options: {
 
 function sessionsTab(view: AttendanceView): string {
   const readOnly = view.selectedYear?.status !== 'active';
-  const dayEnrollmentCount = view.roster.length;
   const activityOptions = view.subActivities
     .map(
       (activity) =>
@@ -211,7 +210,7 @@ function sessionsTab(view: AttendanceView): string {
   const sessionOptions = view.sessions
     .map(
       (session) =>
-        `<option value="${session.id}" ${view.selectedSession?.id === session.id ? 'selected' : ''}>${formatDateOnly(session.date)} · ${formatMinutesAsHours(session.minutes)}</option>`,
+        `<option value="${session.id}" ${view.selectedSession?.id === session.id ? 'selected' : ''}>${formatDateOnly(session.date)} · ${formatMinutesAsHours(session.minutes)}${session.description ? ` · ${escapeHtml(session.description)}` : ''}</option>`,
     )
     .join('');
 
@@ -219,14 +218,13 @@ function sessionsTab(view: AttendanceView): string {
     return `
       <section class="section" aria-labelledby="sessions-heading">
         <div class="section__header">
-          <h2 class="section__title" id="sessions-heading">Subactivity session attendance</h2>
+          <h2 class="section__title" id="sessions-heading">Session attendance</h2>
         </div>
         <div class="callout callout--info" role="status">
           <span class="callout__icon">${icon('info')}</span>
           <p class="callout__body">
-            No subactivities exist in this year's plan yet. Attendance is recorded
-            only for subactivity sessions, never for a main activity. Add a
-            subactivity on the Activities page first.
+            No activities exist in this year's plan yet. Add an activity and a
+            session on the Activities page first.
           </p>
         </div>
       </section>
@@ -236,13 +234,10 @@ function sessionsTab(view: AttendanceView): string {
   return `
     <section class="section" aria-labelledby="sessions-heading">
       <div class="section__header">
-        <div>
-          <h2 class="section__title" id="sessions-heading">Subactivity session attendance</h2>
-          <span class="section__meta">Attendance is stored per student per session</span>
-        </div>
+        <h2 class="section__title" id="sessions-heading">Session attendance</h2>
       </div>
       <div class="select-row">
-        <label class="field-label" for="attendance-subactivity-select">Subactivity</label>
+        <label class="field-label" for="attendance-subactivity-select">Activity</label>
         <select
           class="select-field"
           id="attendance-subactivity-select"
@@ -256,7 +251,7 @@ function sessionsTab(view: AttendanceView): string {
                 id="attendance-session-select"
                 data-testid="attendance-session-select"
               >${sessionOptions}</select>`
-            : `<p class="form-help">This subactivity has no dated sessions yet. Add a session on the Activities page.</p>`
+            : `<p class="form-help">This activity has no dated sessions yet. Add a session on the Activities page.</p>`
         }
       </div>
       ${
@@ -268,6 +263,7 @@ function sessionsTab(view: AttendanceView): string {
                   <p class="form-help">
                     ${formatDateOnly(view.selectedSession.date)} ·
                     ${formatMinutesAsHours(view.selectedSession.minutes)} recorded
+                    ${view.selectedSession.description ? ` · ${escapeHtml(view.selectedSession.description)}` : ''}
                   </p>
                 </div>
                 <md-text-button
@@ -286,13 +282,8 @@ function sessionsTab(view: AttendanceView): string {
                 rows: view.activityAttendance,
                 readOnly,
               })}
-              <p class="form-help">
-                ${dayEnrollmentCount} students enrolled this year. Attendance never
-                changes activity hours, and a main activity cannot hold attendance.
-                Parent and child sessions both count toward activity-type hours.
-              </p>
             </div>`
-          : `<div class="empty-inline">Pick a subactivity session to mark attendance.</div>`
+          : `<div class="empty-inline">Pick a session to mark attendance.</div>`
       }
     </section>
   `;
@@ -351,7 +342,6 @@ function meetingForm(view: AttendanceView, editing: Meeting | null): string {
         formatMinutesAsHourInput(editing?.durationMinutes ?? null),
         {
           inputMode: 'decimal',
-          supportingText: 'Whole minutes are stored. Required for plan or student-hour contribution.',
           error: view.fieldErrors.durationMinutes ?? view.fieldErrors.durationHours,
         },
       )}
@@ -365,11 +355,6 @@ function meetingForm(view: AttendanceView, editing: Meeting | null): string {
         <option value="">No linked session</option>
         ${sessionOptions}
       </select>
-      <p class="form-help">
-        A meeting is its own record. It only contributes to plan hours when linked
-        to an activity and given a duration, and it awards student hours only when
-        you tick that option explicitly.
-      </p>
       <label class="checkbox-field">
         <input type="checkbox" name="contributesToPlan" ${editing?.contributesToPlan ? 'checked' : ''} />
         <span>Contribute this meeting's duration to activity-plan hours</span>
@@ -437,7 +422,6 @@ function meetingCard(view: AttendanceView, meeting: Meeting): string {
           ? `<div class="confirm-card" role="alert">
               <p class="confirm-card__text">
                 Delete ${escapeHtml(meeting.title)} and its meeting attendance?
-                Activity attendance and activity hours are untouched.
               </p>
               <div class="confirm-card__actions">
                 <md-filled-button class="button-danger" data-attendance-action="confirm-delete-meeting" data-meeting-id="${meeting.id}">
@@ -470,12 +454,7 @@ function meetingsTab(view: AttendanceView): string {
   return `
     <section class="section" aria-labelledby="meetings-heading">
       <div class="section__header">
-        <div>
-          <h2 class="section__title" id="meetings-heading">Regular meetings</h2>
-          <span class="section__meta">
-            Kept separate from activity attendance and plan activities
-          </span>
-        </div>
+        <h2 class="section__title" id="meetings-heading">Regular meetings</h2>
         ${
           readOnly
             ? ''
@@ -493,8 +472,7 @@ function meetingsTab(view: AttendanceView): string {
       ${
         view.meetings.length === 0
           ? `<div class="empty-inline" data-testid="meetings-empty">
-              No regular meetings recorded for this year. Meeting attendance is
-              always stored separately from subactivity-session attendance.
+              No regular meetings recorded for this year.
             </div>`
           : view.meetings.map((meeting) => meetingCard(view, meeting)).join('')
       }
@@ -508,13 +486,7 @@ export function renderAttendance(view: AttendanceView): string {
   return `
     <div class="page page--attendance" data-testid="attendance-page">
       <header class="page-heading">
-        <div>
-          <h1 class="page-heading__title">Attendance</h1>
-          <p class="page-heading__support">
-            Present or absent per subactivity session, plus a separate register for
-            regular meetings.
-          </p>
-        </div>
+        <h1 class="page-heading__title">Attendance</h1>
         <span class="badge">${view.roster.length} enrolled</span>
       </header>
 
@@ -539,7 +511,6 @@ export function renderAttendance(view: AttendanceView): string {
       <section class="section" aria-labelledby="attendance-year-heading">
         <div class="section__header">
           <h2 class="section__title" id="attendance-year-heading">Academic year</h2>
-          <span class="section__meta">Archived years are read-only</span>
         </div>
         ${
           view.years.length === 0
@@ -568,11 +539,7 @@ export function renderAttendance(view: AttendanceView): string {
           view.selectedYear?.status !== 'active'
             ? `<div class="callout callout--info" role="status">
                 <span class="callout__icon">${icon('lock')}</span>
-                <p class="callout__body">
-                  This year is archived. Attendance remains readable and history is
-                  preserved, but marks are read-only until the year is reopened for
-                  correction.
-                </p>
+                <p class="callout__body">This year is archived.</p>
               </div>`
             : ''
         }
@@ -598,12 +565,6 @@ export function renderAttendance(view: AttendanceView): string {
       </div>
 
       ${tab === 'sessions' ? sessionsTab(view) : meetingsTab(view)}
-
-      <footer class="page-footer">
-        ${icon('lock')} Activity attendance is unique per student and subactivity
-        session. Meeting attendance is stored separately and never mixed into
-        activity hours.
-      </footer>
     </div>
   `;
 }

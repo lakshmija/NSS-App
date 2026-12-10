@@ -169,10 +169,10 @@ Rules:
 - `parentId` may point only to an activity whose own `parentId` is `null`.
 - A child activity cannot be a parent.
 - A main activity and its subactivities may have different activity types.
-- A main activity may have no attendance. Attendance exists only on subactivity
-  sessions.
-- A main activity's sessions count toward plan/activity totals but create no
-  automatic student credit.
+- Attendance exists on sessions of any recorded activity. The session is the
+  attendance unit; hierarchy level does not decide eligibility.
+- A session's Present marks count toward plan/activity totals (through the
+  session sum) and create per-student activity credit.
 - A subactivity may have a different set of students at each session.
 
 ### `Session`
@@ -194,7 +194,7 @@ stored activity duration field that could drift from the session sum.
 | Field | Type | Rules |
 | --- | --- | --- |
 | `id` | string | Stable identifier. |
-| `sessionId` | string | Must belong to a subactivity, never a main activity. |
+| `sessionId` | string | Any recorded activity session (root or legacy subactivity). |
 | `studentId` | string | Student in the relevant year/batch. |
 | `status` | `present \| absent` | No partial state. |
 | `recordedAt`, `updatedAt` | timestamp | Audit. |

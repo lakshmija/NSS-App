@@ -100,6 +100,7 @@ describe('activity domain helpers', () => {
         activityId: 'act-main',
         date: '2026-09-12',
         minutes: 120,
+        description: '',
         createdAt: '2026-12-07T10:00:00.000Z',
         updatedAt: '2026-12-07T10:00:00.000Z',
       },
@@ -108,6 +109,7 @@ describe('activity domain helpers', () => {
         activityId: 'act-child',
         date: '2026-09-19',
         minutes: 60,
+        description: '',
         createdAt: '2026-12-07T10:00:00.000Z',
         updatedAt: '2026-12-07T10:00:00.000Z',
       },
@@ -116,6 +118,7 @@ describe('activity domain helpers', () => {
         activityId: 'act-child',
         date: '2026-09-26',
         minutes: 60,
+        description: '',
         createdAt: '2026-12-07T10:00:00.000Z',
         updatedAt: '2026-12-07T10:00:00.000Z',
       },
@@ -178,6 +181,7 @@ describe('activity domain helpers', () => {
         activityId: 'act-archived',
         date: '2026-08-01',
         minutes: 60,
+        description: '',
         createdAt: '2026-12-07T10:00:00.000Z',
         updatedAt: '2026-12-07T10:00:00.000Z',
       },
@@ -424,7 +428,7 @@ describe('schema v3 -> v4 migration', () => {
       newId: nextActivityId,
     });
 
-    expect(db.verno).toBe(6);
+    expect(db.verno).toBe(7);
     expect(await db.academicYears.count()).toBe(1);
     expect(await db.actionPlans.count()).toBe(1);
     expect(await db.activityDefinitions.count()).toBe(0);
@@ -433,7 +437,7 @@ describe('schema v3 -> v4 migration', () => {
     expect(await db.activitySessions.count()).toBe(0);
     await expect(db.meta.get('schemaVersion')).resolves.toMatchObject({
       key: 'schemaVersion',
-      value: '6',
+      value: '7',
     });
 
     // Recorded activities created after the upgrade are preserved and readable.

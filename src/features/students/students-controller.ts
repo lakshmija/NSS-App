@@ -121,6 +121,15 @@ export class StudentsController {
     }
   }
 
+  /** Number of students enrolled in the active academic year. */
+  activeStudentCount(): number {
+    const year = this.years.find((item) => item.status === 'active');
+    if (!year) return this.students.length;
+    return this.enrollments.filter(
+      (enrollment) => enrollment.academicYearId === year.id,
+    ).length;
+  }
+
   view(): StudentsView {
     const selectedYear = this.selectedYear;
     const yearEnrollments = selectedYear

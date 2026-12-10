@@ -3,13 +3,14 @@
  *
  * Two independent measures are derived here and never added together:
  *
- * - activity minutes: Present attendance at *subactivity* sessions only;
+ * - activity minutes: Present attendance at any recorded activity session;
  * - meeting minutes: Present attendance at meetings that have a duration and an
  *   explicit student-hour award.
  *
- * Main-activity sessions create no student credit. Absent earns zero, unmarked
- * earns zero and there is no partial attendance. The module is pure: no DOM,
- * Lit, Dexie or browser imports.
+ * Sessions are the attendance unit, whether their activity is a root activity
+ * or a legacy subactivity. Absent earns zero, unmarked earns zero and there is
+ * no partial attendance. The module is pure: no DOM, Lit, Dexie or browser
+ * imports.
  */
 import {
   ACTIVITY_TYPE_LABELS,
@@ -187,7 +188,7 @@ export interface StudentHoursReport {
 /**
  * Student-wise activity report.
  *
- * `activityMinutes` comes only from Present subactivity attendance. Meeting
+ * `activityMinutes` comes only from Present session attendance. Meeting
  * minutes are a separate column and a separate total. No combined volunteer
  * figure is produced anywhere.
  */
@@ -219,7 +220,7 @@ export function buildStudentHoursReport(source: ReportSource): StudentHoursRepor
     if (!session) continue;
     if (!inDateRange(session.date, source.filters)) continue;
     const activity = activities.get(session.activityId);
-    if (!activity || activity.parentActivityId === null) continue;
+    if (!activity) continue;
     if (!matchesActivityFilters(activity, source.filters)) continue;
 
     if (attendance.status === 'present') {
@@ -312,8 +313,8 @@ function addCounts(target: AttendanceCounts, value: AttendanceCounts): void {
 }
 
 /**
- * Activity/session attendance report. Only subactivity sessions appear; main
- * activities never carry attendance.
+ * Activity/session attendance report. Every recorded session can carry
+ * attendance; legacy subactivity sessions and root activity sessions alike.
  */
 export function buildSessionAttendanceReport(
   source: ReportSource,
@@ -333,7 +334,7 @@ export function buildSessionAttendanceReport(
   for (const session of source.sessions) {
     if (!inDateRange(session.date, source.filters)) continue;
     const activity = activities.get(session.activityId);
-    if (!activity || activity.parentActivityId === null) continue;
+    if (!activity) continue;
     if (!matchesActivityFilters(activity, source.filters)) continue;
 
     const statuses = attendanceBySession.get(session.id);
@@ -358,8 +359,8 @@ export function buildSessionAttendanceReport(
       session,
       activity,
       mainActivity: activity.parentActivityId
-        ? activities.get(activity.parentActivityId) ?? null
-        : null,
+        ? activities.get(activity.parentActivityId) ?? activity
+        : activity,
       activityType: activity.activityType,
       entries,
       counts,

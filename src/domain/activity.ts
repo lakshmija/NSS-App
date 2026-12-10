@@ -52,6 +52,11 @@ export interface ActivitySession {
   date: string;
   /** Whole minutes; never accumulated as floating-point hours. */
   minutes: number;
+  /**
+   * What happened in this session. Sessions are the working record on the
+   * Activities screen, so a short description is stored beside the date.
+   */
+  description: string;
   createdAt: string;
   updatedAt: string;
 }

@@ -42,9 +42,10 @@ describe('hash router', () => {
   it('keeps More active while a secondary destination is open', () => {
     expect(isNavItemActive('more', 'more')).toBe(true);
     expect(isNavItemActive('more', 'settings')).toBe(true);
-    expect(isNavItemActive('more', 'attendance')).toBe(true);
+    expect(isNavItemActive('more', 'students')).toBe(true);
+    expect(isNavItemActive('more', 'attendance')).toBe(false);
     expect(isNavItemActive('more', 'dashboard')).toBe(false);
-    expect(isNavItemActive('students', 'students')).toBe(true);
+    expect(isNavItemActive('attendance', 'attendance')).toBe(true);
     expect(isNavItemActive('students', 'activities')).toBe(false);
   });
 });
