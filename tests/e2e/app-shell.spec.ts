@@ -164,10 +164,10 @@ test('shell loads, action plans persist and the app reopens offline', async ({
     .selectOption({ label: '2027-28 · active' });
   await expect(page.getByTestId('year-card')).toContainText('2027-28');
 
-  await nav.getByRole('button', { name: 'Events' }).click();
+  await nav.getByRole('button', { name: 'Activities' }).click();
   await expect(page.getByTestId('activities-page')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Events' })).toBeVisible();
-  // The events page lists events only: sessions never appear in detail here.
+  await expect(page.getByRole('heading', { name: 'Activities' })).toBeVisible();
+  // The activities page lists activities only: sessions never appear in detail here.
   await expect(
     page.getByRole('heading', { name: 'Sessions' }),
   ).toHaveCount(0);
@@ -176,7 +176,7 @@ test('shell loads, action plans persist and the app reopens offline', async ({
 
   await page.getByTestId('start-add-activity').click();
   await expect(
-    page.getByRole('heading', { name: 'New event' }),
+    page.getByRole('heading', { name: 'New activity' }),
   ).toBeVisible();
   await page
     .locator('md-outlined-text-field[name="name"] input')
@@ -186,16 +186,16 @@ test('shell loads, action plans persist and the app reopens offline', async ({
   );
   await page.getByTestId('save-activity').click();
   await expect(page.locator('[data-plan-status]')).toContainText(
-    'Event recorded. Add its first session.',
+    'Activity recorded. Add its first session.',
   );
-  // Creating an event opens its dedicated edit page, generated from the
-  // stored event, with its (scoped) add-session form already open.
-  const eventEditPage = page.getByTestId('event-edit-page');
-  await expect(eventEditPage).toBeVisible();
-  await expect(eventEditPage).toContainText('Health Camp');
+  // Creating an activity opens its dedicated edit page, generated from the
+  // stored activity, with its (scoped) add-session form already open.
+  const activityEditPage = page.getByTestId('activity-edit-page');
+  await expect(activityEditPage).toBeVisible();
+  await expect(activityEditPage).toContainText('Health Camp');
   await expect(page.getByTestId('activity-row')).toHaveCount(0);
 
-  // The session is added inside this event. It carries a description and is
+  // The session is added inside this activity. It carries a description and is
   // the unit attendance is marked against.
   const addSessionForm = page.locator('form[data-plan-form="save-session"]');
   await expect(addSessionForm).toBeVisible();
@@ -211,29 +211,29 @@ test('shell loads, action plans persist and the app reopens offline', async ({
     .fill('Cleared the canal bank');
   await addSessionForm.getByRole('button', { name: 'Save session' }).click();
   await expect(page.locator('[data-plan-status]')).toContainText('Session saved.');
-  // Saving stays inside the event's edit page, where the session is detailed.
-  await expect(eventEditPage).toBeVisible();
+  // Saving stays inside the activity's edit page, where the session is detailed.
+  await expect(activityEditPage).toBeVisible();
   const activitySessionRow = page.getByTestId('activity-session-row');
   await expect(activitySessionRow).toContainText('2 h');
   await expect(activitySessionRow).toContainText('Cleared the canal bank');
 
-  // Back on the events list the event shows only a preview: its type and
+  // Back on the activities list the activity shows only a preview: its type and
   // session count — no session detail and no session forms.
-  await page.getByTestId('back-to-events').click();
-  await expect(page.getByTestId('event-list')).toBeVisible();
+  await page.getByTestId('back-to-activities').click();
+  await expect(page.getByTestId('activity-list')).toBeVisible();
   const healthCampRow = page
     .getByTestId('activity-row')
     .filter({ hasText: 'Health Camp' });
   await expect(healthCampRow).toBeVisible();
-  await expect(healthCampRow.getByTestId('event-preview')).toContainText(
+  await expect(healthCampRow.getByTestId('activity-preview')).toContainText(
     'Community Service · 1 session · 2 h',
   );
   await expect(page.getByTestId('activity-session-row')).toHaveCount(0);
   await expect(page.getByText('Cleared the canal bank')).toHaveCount(0);
 
-  // Editing the event reopens its dedicated page with the session in detail.
-  await healthCampRow.getByTestId('open-event').click();
-  await expect(eventEditPage).toBeVisible();
+  // Editing the activity reopens its dedicated page with the session in detail.
+  await healthCampRow.getByTestId('open-activity').click();
+  await expect(activityEditPage).toBeVisible();
   await expect(page.getByTestId('activity-session-row')).toContainText(
     'Cleared the canal bank',
   );

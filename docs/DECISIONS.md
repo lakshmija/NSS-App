@@ -651,42 +651,43 @@ The screen-layout part of this ADR is superseded by ADR-029; its data rules
 
 ---
 
-## ADR-029 - Event-led workflow: sessions live inside their event's edit page
+## ADR-029 - Activity-led workflow: sessions live inside their activity's edit page
 
 **Context:** Officer feedback after the session-led redesign (ADR-028) found
 that the Activities screen presented one flat register of every session with
 a page-level "add session" form and an activity picker. Officers think in
-events: a session is a member of an event, and session work should happen
-while looking at that event, not by picking an activity from a detached
+activities: a session is a member of an activity, and session work should
+happen while looking at that activity, not by picking one from a detached
 list.
 
 **Decision:**
 
-- The Events page (route `#/activities`) only displays all events for the
-  selected academic year, each with a preview of its activity type, number
-  of sessions and total recorded hours, plus add-event and open-for-edit
-  actions. It never renders individual session dates, descriptions or
-  session add/edit forms.
-- Opening an event shows a dedicated edit page for that one event,
-  generated from its stored record: the prefilled event form (or a
-  read-only summary for archived records/years), that event's money form,
-  and its sessions in detail. Sessions of other events never appear there.
-- Adding and editing sessions happens only inside the event's edit page.
-  The add-session form has no activity picker; the owning event is fixed by
-  the open page. Saving an event or a session stays on the edit page;
-  "Back to events" returns to the preview list. Dashboard add/edit-session
-  shortcuts open the owning event's edit page.
+- The Activities page (route `#/activities`) only displays all activities
+  for the selected academic year, each with a preview of its activity type,
+  number of sessions and total recorded hours, plus add-activity and
+  open-for-edit actions. It never renders individual session dates,
+  descriptions or session add/edit forms.
+- Opening an activity shows a dedicated edit page for that one activity,
+  generated from its stored record: the prefilled activity form (or a
+  read-only summary for archived records/years), that activity's money form,
+  and its sessions in detail. Sessions of other activities never appear
+  there.
+- Adding and editing sessions happens only inside the activity's edit page.
+  The add-session form has no activity picker; the owning activity is fixed
+  by the open page. Saving an activity or a session stays on the edit page;
+  "Back to activities" returns to the preview list. Dashboard
+  add/edit-session shortcuts open the owning activity's edit page.
 - No domain or schema change: `ActivitySession.activityId` already models
   membership, exports still read all sessions from the shared view, and
   ADR-028's session finance/attendance rules are unchanged.
 
-**Consequences:** One extra navigation step (list -> event -> session) in
-exchange for sessions always being seen and edited in their event's
+**Consequences:** One extra navigation step (list -> activity -> session) in
+exchange for sessions always being seen and edited in their activity's
 context. Archived years keep a read-only version of the same page so
 history stays inspectable without offering write controls.
 
 **Status:** Accepted and implemented after `1.0.0` on
-`feature/event-led-sessions`; supersedes the screen-layout decision in
+`feature/activity-led-sessions`; supersedes the screen-layout decision in
 ADR-028.
 
 ---

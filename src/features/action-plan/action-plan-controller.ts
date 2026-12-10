@@ -286,9 +286,10 @@ export class ActionPlanController {
   }
 
   /**
-   * Start the add-session flow inside one event. A session is a member of
-   * its event, so this always opens that event's dedicated edit page (with
-   * the add-session form scoped to it) instead of a page-level session form.
+   * Start the add-session flow inside one activity. A session is a member
+   * of its activity, so this always opens that activity's dedicated edit
+   * page (with the add-session form scoped to it) instead of a page-level
+   * session form.
    */
   beginAddSession(activityId?: string): void {
     const targetId =
@@ -307,7 +308,7 @@ export class ActionPlanController {
     this.emit();
   }
 
-  /** Open one recorded session inside its own event's edit page. */
+  /** Open one recorded session inside its own activity's edit page. */
   beginEditSession(sessionId: string): void {
     const session = this.sessions.find((item) => item.id === sessionId);
     this.creatingActivity = false;
@@ -479,7 +480,7 @@ export class ActionPlanController {
         this.clearMessages();
         break;
       case 'start-add-session': {
-        // Sessions are added inside their event: open that event's edit
+        // Sessions are added inside their activity: open that activity's edit
         // page first, then show its (scoped) add-session form.
         const targetId =
           activityId ??
@@ -505,7 +506,7 @@ export class ActionPlanController {
         const session = this.sessions.find(
           (item) => item.id === dataset.sessionId,
         );
-        // Edit the session inside its own event's dedicated edit page.
+        // Edit the session inside its own activity's dedicated edit page.
         this.creatingActivity = false;
         this.financeActivityId = null;
         this.financeDirection = null;
@@ -522,8 +523,9 @@ export class ActionPlanController {
         this.clearMessages();
         break;
       case 'start-activity-finance':
-        // Activity money is recorded inside the event's edit page, so opening
-        // it must keep that page open rather than closing back to the list.
+        // Activity money is recorded inside the activity's edit page, so
+        // opening it must keep that page open rather than closing back to
+        // the list.
         this.creatingActivity = false;
         this.editingActivityId = activityId ?? this.editingActivityId;
         this.editingSessionId = null;
@@ -544,7 +546,7 @@ export class ActionPlanController {
         this.clearMessages();
         break;
       case 'start-edit-activity':
-        // Open the dedicated edit page for this one event, generated from
+        // Open the dedicated edit page for this one activity, generated from
         // its stored record; any session/finance editor starts closed.
         this.creatingActivity = false;
         this.editingActivityId = activityId;
@@ -557,7 +559,7 @@ export class ActionPlanController {
         this.clearMessages();
         break;
       case 'cancel-edit-activity':
-      case 'back-to-events':
+      case 'back-to-activities':
         this.editingActivityId = null;
         this.editingSessionId = null;
         this.sessionActivityId = null;
@@ -1066,7 +1068,7 @@ export class ActionPlanController {
       });
       this.creatingActivity = false;
       this.selectedActivityId = created.id;
-      // The new event opens on its dedicated edit page, where its first
+      // The new activity opens on its dedicated edit page, where its first
       // session can be added inside it.
       this.editingActivityId = created.id;
       this.sessionActivityId = created.id;
@@ -1076,7 +1078,7 @@ export class ActionPlanController {
       await this.refreshData(plan.academicYearId);
       this.status = {
         tone: 'success',
-        message: 'Event recorded. Add its first session.',
+        message: 'Activity recorded. Add its first session.',
       };
     } catch (error) {
       this.status = { tone: 'error', message: errorMessage(error) };
@@ -1167,7 +1169,7 @@ export class ActionPlanController {
         description: fields.data.description,
         targetMinutes,
       });
-      // Stay on this event's edit page so its sessions remain in view.
+      // Stay on this activity's edit page so its sessions remain in view.
       this.editingActivityId = updated.id;
       this.editingSessionId = null;
       this.sessionActivityId = null;
@@ -1175,7 +1177,7 @@ export class ActionPlanController {
       this.financeDirection = null;
       this.fieldErrors = {};
       await this.refreshData(plan.academicYearId);
-      this.status = { tone: 'success', message: 'Event saved.' };
+      this.status = { tone: 'success', message: 'Activity saved.' };
       if (updated.id) this.selectedActivityId = updated.id;
     } catch (error) {
       this.status = { tone: 'error', message: errorMessage(error) };
@@ -1237,7 +1239,7 @@ export class ActionPlanController {
           description,
         });
       }
-      // Stay inside the owning event's edit page after saving its session.
+      // Stay inside the owning activity's edit page after saving its session.
       this.editingActivityId = activity.id;
       this.selectedActivityId = activity.id;
       this.editingSessionId = null;
@@ -1437,7 +1439,7 @@ export class ActionPlanController {
       await this.refreshData();
       this.status = {
         tone: 'success',
-        message: 'Event archived. It no longer contributes to plan hours.',
+        message: 'Activity archived. It no longer contributes to plan hours.',
       };
     } catch (error) {
       this.status = { tone: 'error', message: errorMessage(error) };
@@ -1464,7 +1466,7 @@ export class ActionPlanController {
       await this.refreshData();
       this.status = {
         tone: 'success',
-        message: 'Event and its linked sessions were deleted.',
+        message: 'Activity and its linked sessions were deleted.',
       };
     } catch (error) {
       this.status = { tone: 'error', message: errorMessage(error) };

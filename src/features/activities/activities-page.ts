@@ -32,7 +32,7 @@ export interface ActivitiesView {
   expenseCategories: readonly ExpenseCategory[];
   transactions: readonly FinancialTransaction[];
   editingSessionId: string | null;
-  /** Activity whose add-session form is open; only rendered inside that event's edit page. */
+  /** Activity whose add-session form is open; only rendered inside that activity's edit page. */
   sessionActivityId: string | null;
   financeActivityId: string | null;
   financeDirection: 'incoming' | 'outgoing' | null;
@@ -43,8 +43,8 @@ export interface ActivitiesView {
   saving: boolean;
   creatingActivity: boolean;
   /**
-   * Activity (event) whose dedicated edit page is open, or null when the
-   * events list is shown. The edit page is generated from this stored record
+   * Activity whose dedicated edit page is open, or null when the
+   * activities list is shown. The edit page is generated from this stored record
    * and is the only place sessions appear in detail.
    */
   editingActivityId: string | null;
@@ -155,8 +155,8 @@ function activityForm(view: ActivitiesView, editing: Activity | null): string {
       ${editing ? `data-activity-id="${editing.id}"` : ''}
       novalidate
     >
-      <h3 class="form-title">${editing ? 'Edit event' : 'New event'}</h3>
-      ${field('name', 'Event name', editing?.name ?? '', {
+      <h3 class="form-title">${editing ? 'Edit activity' : 'New activity'}</h3>
+      ${field('name', 'Activity name', editing?.name ?? '', {
         maxLength: 160,
         required: true,
         error: fieldError(view.fieldErrors, 'name'),
@@ -181,9 +181,9 @@ function activityForm(view: ActivitiesView, editing: Activity | null): string {
       <div class="form-actions">
         <md-filled-button type="submit" data-testid="save-activity" ${view.saving ? 'disabled' : ''}>
           ${icon('save', { slot: 'icon' })}
-          ${view.saving ? 'Saving…' : editing ? 'Save event' : 'Add event'}
+          ${view.saving ? 'Saving…' : editing ? 'Save activity' : 'Add activity'}
         </md-filled-button>
-        <md-text-button type="button" data-plan-action="${editing ? 'back-to-events' : 'cancel-add-activity'}">
+        <md-text-button type="button" data-plan-action="${editing ? 'back-to-activities' : 'cancel-add-activity'}">
           Cancel
         </md-text-button>
       </div>
@@ -331,9 +331,9 @@ function sessionEditor(view: ActivitiesView, session: ActivitySession): string {
 }
 
 /**
- * One session of the event whose edit page is open. Sessions are members of
- * an event, so this detail row is only ever rendered inside that event's
- * dedicated edit page — never in the events list.
+ * One session of the activity whose edit page is open. Sessions are members
+ * of an activity, so this detail row is only ever rendered inside that
+ * activity's dedicated edit page — never in the activities list.
  */
 function sessionRow(
   view: ActivitiesView,
@@ -391,9 +391,10 @@ function sessionRow(
 }
 
 /**
- * Add-session form for one specific event. There is deliberately no activity
- * picker: the session is being added inside the event that is already open,
- * so its activity is fixed by the form's `data-activity-id`.
+ * Add-session form for one specific activity. There is deliberately no
+ * activity picker: the session is being added inside the activity that is
+ * already open, so the owning activity is fixed by the form's
+ * `data-activity-id`.
  */
 function addSessionForm(view: ActivitiesView, activity: Activity): string {
   return `
@@ -437,7 +438,7 @@ function activityFinanceForm(view: ActivitiesView, activity: Activity): string {
     .join('');
   return `
     <form class="stack-form" data-plan-form="save-activity-finance" data-activity-id="${activity.id}" novalidate>
-      <h4 class="form-title">Add money to this event (optional)</h4>
+      <h4 class="form-title">Add money to this activity (optional)</h4>
       <label class="field-label" for="activity-direction-${activity.id}">Direction</label>
       <select class="select-field" id="activity-direction-${activity.id}" name="direction">
         <option value="outgoing" ${incoming ? '' : 'selected'}>Expense</option>
@@ -485,11 +486,11 @@ function sessionsForActivity(
 }
 
 /**
- * One-line preview for the events list: the event's type, how many sessions
- * it has and their total hours. Individual session dates/descriptions are
- * detail and stay on the event's edit page.
+ * One-line preview for the activities list: the activity's type, how many
+ * sessions it has and their total hours. Individual session
+ * dates/descriptions are detail and stay on the activity's edit page.
  */
-function eventPreview(
+function activityPreview(
   view: ActivitiesView,
   activity: Activity,
 ): { count: number; minutes: number; support: string } {
@@ -517,7 +518,7 @@ function pageAlerts(view: ActivitiesView): string {
             </div>`
           : ''
       }
-      ${view.loading ? `<p class="form-help" role="status">Loading events…</p>` : ''}
+      ${view.loading ? `<p class="form-help" role="status">Loading activities…</p>` : ''}
   `;
 }
 
@@ -530,7 +531,7 @@ function deleteActivityConfirm(view: ActivitiesView, activity: Activity): string
       </p>
       <div class="confirm-card__actions">
         <md-filled-button class="button-danger" data-plan-action="confirm-delete-activity" data-activity-id="${activity.id}">
-          Delete event
+          Delete activity
         </md-filled-button>
         <md-text-button data-plan-action="cancel-delete-activity">Cancel</md-text-button>
       </div>
@@ -573,12 +574,12 @@ function yearSection(
 }
 
 /**
- * Dedicated edit page for one event, generated from the stored activity
+ * Dedicated edit page for one activity, generated from the stored activity
  * record already in the view. This is the only place its sessions appear in
  * detail and the only place sessions can be added or edited: a session is a
- * member of this event, so the add/edit forms are scoped to it here.
+ * member of this activity, so the add/edit forms are scoped to it here.
  */
-function renderEventDetail(
+function renderActivityDetail(
   view: ActivitiesView,
   activity: Activity,
   activeYear: boolean,
@@ -591,23 +592,23 @@ function renderEventDetail(
 
   return `
     <div class="page page--activities" data-testid="activities-page">
-      <section data-testid="event-edit-page" data-activity-id="${activity.id}">
-        <md-text-button data-plan-action="back-to-events" data-testid="back-to-events">
-          ${icon('arrowBack', { slot: 'icon' })} Back to events
+      <section data-testid="activity-edit-page" data-activity-id="${activity.id}">
+        <md-text-button data-plan-action="back-to-activities" data-testid="back-to-activities">
+          ${icon('arrowBack', { slot: 'icon' })} Back to activities
         </md-text-button>
 
         <header class="page-heading">
           <h1 class="page-heading__title">${escapeHtml(activity.name)}</h1>
           <span class="badge">${ACTIVITY_TYPE_LABELS[activity.activityType]}</span>
         </header>
-        <p class="section__meta">${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'} · ${formatMinutesAsHours(minutes)} recorded for this event</p>
+        <p class="section__meta">${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'} · ${formatMinutesAsHours(minutes)} recorded for this activity</p>
 
         ${pageAlerts(view)}
         ${
           !activeYear
             ? `<div class="callout callout--info" role="status">
                 <span class="callout__icon">${icon('info')}</span>
-                <p class="callout__body">This academic year is archived, so this event and its sessions are read-only history.</p>
+                <p class="callout__body">This academic year is archived, so this activity and its sessions are read-only history.</p>
               </div>`
             : ''
         }
@@ -615,9 +616,9 @@ function renderEventDetail(
         ${
           editable
             ? activityForm(view, activity)
-            : `<section class="section" aria-labelledby="event-summary-heading">
+            : `<section class="section" aria-labelledby="activity-summary-heading">
                 <div class="section__header">
-                  <h2 class="section__title" id="event-summary-heading">Event details</h2>
+                  <h2 class="section__title" id="activity-summary-heading">Activity details</h2>
                   <span class="section__meta">${activity.status === 'archived' ? 'archived' : 'read-only'}</span>
                 </div>
                 <p class="definition-card__body">${activity.description ? escapeHtml(activity.description) : 'No description'}</p>
@@ -636,11 +637,11 @@ function renderEventDetail(
                   financeOpen
                     ? ''
                     : `<md-outlined-button data-plan-action="start-activity-finance" data-activity-id="${activity.id}" data-finance-direction="outgoing" data-testid="start-activity-finance">
-                         ${icon('payments', { slot: 'icon' })} Add money to this event
+                         ${icon('payments', { slot: 'icon' })} Add money to this activity
                        </md-outlined-button>`
                 }
                 <md-text-button class="button-danger" data-plan-action="start-delete-activity" data-activity-id="${activity.id}">
-                  ${icon('delete', { slot: 'icon' })} Delete event
+                  ${icon('delete', { slot: 'icon' })} Delete activity
                 </md-text-button>
               </div>
               ${deleteActivityConfirm(view, activity)}
@@ -648,10 +649,10 @@ function renderEventDetail(
             : ''
         }
 
-        <section class="section" aria-labelledby="event-sessions-heading">
+        <section class="section" aria-labelledby="activity-sessions-heading">
           <div class="section__header">
             <div>
-              <h2 class="section__title" id="event-sessions-heading">Sessions</h2>
+              <h2 class="section__title" id="activity-sessions-heading">Sessions</h2>
               <span class="section__meta">${sessions.length} recorded</span>
             </div>
             ${
@@ -665,7 +666,7 @@ function renderEventDetail(
           ${addSessionOpen ? addSessionForm(view, activity) : ''}
           ${
             sessions.length === 0
-              ? `<div class="empty-inline" data-testid="sessions-empty">${editable ? 'No sessions recorded for this event yet. Add a session to begin.' : 'No sessions recorded for this event.'}</div>`
+              ? `<div class="empty-inline" data-testid="sessions-empty">${editable ? 'No sessions recorded for this activity yet. Add a session to begin.' : 'No sessions recorded for this activity.'}</div>`
               : `<div class="definition-list">${sessions.map((session) => sessionRow(view, session, editable)).join('')}</div>`
           }
         </section>
@@ -687,24 +688,25 @@ export function renderActivities(view: ActivitiesView): string {
     0,
   );
   const activeYear = view.selectedYear?.status === 'active';
-  // An open event (editingActivityId) gets its dedicated edit page; a stale
-  // id (event deleted, or another year selected) falls back to the list.
+  // An open activity (editingActivityId) gets its dedicated edit page; a
+  // stale id (activity deleted, or another year selected) falls back to
+  // the list.
   const openActivity = view.editingActivityId
     ? planActivities.find((activity) => activity.id === view.editingActivityId) ??
       null
     : null;
   if (openActivity) {
-    return renderEventDetail(view, openActivity, activeYear);
+    return renderActivityDetail(view, openActivity, activeYear);
   }
   const showActivityForm = activeYear && view.creatingActivity;
 
   return `
     <div class="page page--activities" data-testid="activities-page">
       <header class="page-heading">
-        <h1 class="page-heading__title">Events</h1>
+        <h1 class="page-heading__title">Activities</h1>
         <span class="badge">${sortedSessions.length} ${sortedSessions.length === 1 ? 'session' : 'sessions'}</span>
       </header>
-      <p class="section__lead">Open an event to see and edit its sessions.</p>
+      <p class="section__lead">Open an activity to see and edit its sessions.</p>
 
       ${statusCallout(view.status)}
       ${
@@ -718,7 +720,7 @@ export function renderActivities(view: ActivitiesView): string {
             </div>`
           : ''
       }
-      ${view.loading ? `<p class="form-help" role="status">Loading events…</p>` : ''}
+      ${view.loading ? `<p class="form-help" role="status">Loading activities…</p>` : ''}
 
       ${yearSection(view, totalMinutes, 'activities-year-heading')}
 
@@ -726,7 +728,7 @@ export function renderActivities(view: ActivitiesView): string {
         activeYear && view.selectedPlan && !view.creatingActivity
           ? `<div class="form-actions">
               <md-outlined-button data-plan-action="start-add-activity" data-testid="start-add-activity">
-                ${icon('eventAvailable', { slot: 'icon' })} New event
+                ${icon('eventAvailable', { slot: 'icon' })} New activity
               </md-outlined-button>
             </div>`
           : ''
@@ -738,15 +740,15 @@ export function renderActivities(view: ActivitiesView): string {
         planActivities.length > 0
           ? `<section class="section" aria-labelledby="activity-list-heading">
               <div class="section__header">
-                <h2 class="section__title" id="activity-list-heading">All events</h2>
-                <span class="section__meta">${planActivities.length} ${planActivities.length === 1 ? 'event' : 'events'}</span>
+                <h2 class="section__title" id="activity-list-heading">All activities</h2>
+                <span class="section__meta">${planActivities.length} ${planActivities.length === 1 ? 'activity' : 'activities'}</span>
               </div>
-              <div class="link-list" data-testid="event-list">
+              <div class="link-list" data-testid="activity-list">
                 ${planActivities
                   .slice()
                   .sort((left, right) => left.sortOrder - right.sortOrder)
                   .map((activity) => {
-                    const preview = eventPreview(view, activity);
+                    const preview = activityPreview(view, activity);
                     const canEdit =
                       activity.status !== 'archived' &&
                       view.selectedYear?.status === 'active';
@@ -754,9 +756,9 @@ export function renderActivities(view: ActivitiesView): string {
                       <span class="link-list__icon">${icon('eventAvailable')}</span>
                       <span class="link-list__text">
                         <span class="link-list__title">${escapeHtml(activity.name)}</span>
-                        <span class="link-list__support" data-testid="event-preview">${escapeHtml(preview.support)}</span>
+                        <span class="link-list__support" data-testid="activity-preview">${escapeHtml(preview.support)}</span>
                       </span>
-                      <md-text-button data-plan-action="start-edit-activity" data-activity-id="${activity.id}" data-testid="open-event">${canEdit ? 'Edit' : 'View'}</md-text-button>
+                      <md-text-button data-plan-action="start-edit-activity" data-activity-id="${activity.id}" data-testid="open-activity">${canEdit ? 'Edit' : 'View'}</md-text-button>
                       ${
                         canEdit
                           ? `<md-text-button class="button-danger" data-plan-action="start-delete-activity" data-activity-id="${activity.id}">Delete</md-text-button>`
@@ -768,12 +770,12 @@ export function renderActivities(view: ActivitiesView): string {
                   .join('')}
               </div>
             </section>`
-          : `<div class="empty-inline" data-testid="events-empty">No events yet. Add an event, then add its sessions inside it.</div>`
+          : `<div class="empty-inline" data-testid="activities-empty">No activities yet. Add an activity, then add its sessions inside it.</div>`
       }
 
       ${
         planActivities.length === 0 && activeYear && view.selectedPlan && !view.creatingActivity
-          ? `<md-filled-button data-plan-action="start-add-activity">${icon('add', { slot: 'icon' })} Add event</md-filled-button>`
+          ? `<md-filled-button data-plan-action="start-add-activity">${icon('add', { slot: 'icon' })} Add activity</md-filled-button>`
           : ''
       }
     </div>

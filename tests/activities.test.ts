@@ -465,7 +465,7 @@ describe('schema v3 -> v4 migration', () => {
   });
 });
 
-describe('event-led session workflow (controller state)', () => {
+describe('activity-led session workflow (controller state)', () => {
   async function fixture() {
     const db = makeDatabase();
     const actionPlanRepository = createActionPlanRepository(db, {
@@ -503,12 +503,12 @@ describe('event-led session workflow (controller state)', () => {
     return { controller, first, second, session };
   }
 
-  it('opens the owning event edit page for add-session and edit-session shortcuts', async () => {
+  it('opens the owning activity edit page for add-session and edit-session shortcuts', async () => {
     const { controller, first, second, session } = await fixture();
 
     expect(controller.activitiesView().editingActivityId).toBeNull();
 
-    // Dashboard "add session" opens that event's page with the scoped
+    // Dashboard "add session" opens that activity's page with the scoped
     // add-session form open inside it.
     controller.beginAddSession(second.id);
     let view = controller.activitiesView();
@@ -516,26 +516,26 @@ describe('event-led session workflow (controller state)', () => {
     expect(view.sessionActivityId).toBe(second.id);
     expect(view.editingSessionId).toBeNull();
 
-    // Dashboard "edit session" opens the session's own event page.
+    // Dashboard "edit session" opens the session's own activity page.
     controller.beginEditSession(session.id);
     view = controller.activitiesView();
     expect(view.editingActivityId).toBe(session.activityId);
     expect(view.editingSessionId).toBe(session.id);
     expect(view.sessionActivityId).toBeNull();
 
-    // Cancelling the session editor stays inside the event.
+    // Cancelling the session editor stays inside the activity.
     controller.handleAction('cancel-edit-session', {} as DOMStringMap);
     view = controller.activitiesView();
     expect(view.editingSessionId).toBeNull();
     expect(view.editingActivityId).toBe(second.id);
 
-    // Back to events returns to the list.
-    controller.handleAction('back-to-events', {} as DOMStringMap);
+    // Back to activities returns to the list.
+    controller.handleAction('back-to-activities', {} as DOMStringMap);
     view = controller.activitiesView();
     expect(view.editingActivityId).toBeNull();
     expect(view.sessionActivityId).toBeNull();
 
-    // Starting an add-session from the list opens its event first.
+    // Starting an add-session from the list opens its activity first.
     controller.handleAction('start-add-session', {
       activityId: first.id,
     } as DOMStringMap);
@@ -543,7 +543,7 @@ describe('event-led session workflow (controller state)', () => {
     expect(view.editingActivityId).toBe(first.id);
     expect(view.sessionActivityId).toBe(first.id);
 
-    // Event money also opens (and stays on) the event edit page.
+    // Activity money also opens (and stays on) the activity edit page.
     controller.handleAction('start-activity-finance', {
       activityId: first.id,
       financeDirection: 'outgoing',

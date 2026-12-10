@@ -393,8 +393,8 @@ describe('dashboard page', () => {
   });
 });
 
-describe('activities (events) page', () => {
-  const eventA: Activity = {
+describe('activities page', () => {
+  const activityA: Activity = {
     id: 'act-a',
     actionPlanId: plan.id,
     parentActivityId: null,
@@ -411,15 +411,15 @@ describe('activities (events) page', () => {
     createdAt: '2026-12-07T10:00:00.000Z',
     updatedAt: '2026-12-07T10:00:00.000Z',
   };
-  const eventB: Activity = {
-    ...eventA,
+  const activityB: Activity = {
+    ...activityA,
     id: 'act-b',
     activityType: 'orientation',
     name: 'Induction Day',
     sortOrder: 2,
   };
-  const eventC: Activity = {
-    ...eventA,
+  const activityC: Activity = {
+    ...activityA,
     id: 'act-c',
     activityType: 'campus_activities',
     name: 'Library Drive',
@@ -427,7 +427,7 @@ describe('activities (events) page', () => {
   };
   const sessionA1: ActivitySession = {
     id: 'ses-a1',
-    activityId: eventA.id,
+    activityId: activityA.id,
     date: '2026-09-12',
     minutes: 120,
     description: 'Cleared the canal bank',
@@ -444,7 +444,7 @@ describe('activities (events) page', () => {
   const sessionB1: ActivitySession = {
     ...sessionA1,
     id: 'ses-b1',
-    activityId: eventB.id,
+    activityId: activityB.id,
     date: '2026-10-01',
     minutes: 90,
     description: 'Welcomed new volunteers',
@@ -455,7 +455,7 @@ describe('activities (events) page', () => {
       years: [year],
       plans: [plan],
       definitions: [],
-      activities: [eventA, eventB, eventC],
+      activities: [activityA, activityB, activityC],
       selectedYear: year,
       selectedPlan: plan,
       selectedActivityId: null,
@@ -481,24 +481,24 @@ describe('activities (events) page', () => {
     };
   }
 
-  it('lists only events with a type/session-count preview and no session detail', () => {
+  it('lists only activities with a type/session-count preview and no session detail', () => {
     const html = renderActivities(makeView());
 
-    expect(html).toContain('>Events</h1>');
-    expect(html).toContain('All events');
+    expect(html).toContain('>Activities</h1>');
+    expect(html).toContain('All activities');
     expect(html).toContain('Village Cleanup');
     expect(html).toContain('Induction Day');
     expect(html).toContain('Library Drive');
-    // Per-event preview: type, number of sessions and recorded hours.
+    // Per-activity preview: type, number of sessions and recorded hours.
     expect(html).toContain('Community Service · 2 sessions · 3 h');
     expect(html).toContain('Orientation · 1 session · 1.5 h');
     expect(html).toContain('Campus Activities · 0 sessions · 0 h');
-    expect(html.match(/data-testid="event-preview"/g)).toHaveLength(3);
+    expect(html.match(/data-testid="activity-preview"/g)).toHaveLength(3);
     expect(html).toContain(
       'data-plan-action="start-edit-activity" data-activity-id="act-a"',
     );
     expect(html).toContain('data-testid="start-add-activity"');
-    // No session detail or session add/edit forms on the events list.
+    // No session detail or session add/edit forms on the activities list.
     expect(html).not.toContain('Cleared the canal bank');
     expect(html).not.toContain('Welcomed new volunteers');
     expect(html).not.toContain('activity-session-row');
@@ -506,11 +506,11 @@ describe('activities (events) page', () => {
     expect(html).not.toContain('data-plan-action="start-add-session"');
     expect(html).not.toContain('name="sessionDate"');
     expect(html).not.toContain('id="session-register-heading"');
-    // Event-level money lives inside the event, not the list preview.
+    // Activity-level money lives inside the activity, not the list preview.
     expect(html).not.toContain('data-plan-action="start-activity-finance"');
   });
 
-  it('offers View instead of Edit for events in an archived year', () => {
+  it('offers View instead of Edit for activities in an archived year', () => {
     const archivedYear = { ...year, status: 'archived' as const };
     const html = renderActivities(
       makeView({ selectedYear: archivedYear, years: [archivedYear] }),
@@ -519,18 +519,18 @@ describe('activities (events) page', () => {
     expect(html).not.toContain('>Edit</md-text-button>');
   });
 
-  it('shows sessions in detail only inside the dedicated edit page for that event', () => {
-    const html = renderActivities(makeView({ editingActivityId: eventA.id }));
+  it('shows sessions in detail only inside the dedicated edit page for that activity', () => {
+    const html = renderActivities(makeView({ editingActivityId: activityA.id }));
 
-    expect(html).toContain('data-testid="event-edit-page"');
+    expect(html).toContain('data-testid="activity-edit-page"');
     expect(html).toContain('data-activity-id="act-a"');
-    expect(html).toContain('data-testid="back-to-events"');
-    expect(html).toContain('Back to events');
+    expect(html).toContain('data-testid="back-to-activities"');
+    expect(html).toContain('Back to activities');
     expect(html).toContain('>Village Cleanup</h1>');
-    // The edit form is generated from the stored event record.
-    expect(html).toContain('Edit event');
+    // The edit form is generated from the stored activity record.
+    expect(html).toContain('Edit activity');
     expect(html).toContain('value="Village Cleanup"');
-    // Only this event's sessions appear, in detail.
+    // Only this activity's sessions appear, in detail.
     expect(html).toContain('Cleared the canal bank');
     expect(html).toContain('Planted saplings');
     expect(html.match(/data-testid="activity-session-row"/g)).toHaveLength(2);
@@ -538,17 +538,17 @@ describe('activities (events) page', () => {
     expect(html).not.toContain('Induction Day');
     expect(html).not.toContain('Library Drive');
     expect(html).not.toContain('data-testid="activity-row"');
-    // Adding a session is offered inside the event, scoped to it.
+    // Adding a session is offered inside the activity, scoped to it.
     expect(html).toContain('data-plan-action="start-add-session"');
     expect(html).toContain('data-activity-id="act-a"');
     expect(html).not.toContain('data-plan-form="save-session"');
   });
 
-  it('scopes the add-session form to the open event with no activity picker', () => {
+  it('scopes the add-session form to the open activity with no activity picker', () => {
     const html = renderActivities(
       makeView({
-        editingActivityId: eventA.id,
-        sessionActivityId: eventA.id,
+        editingActivityId: activityA.id,
+        sessionActivityId: activityA.id,
       }),
     );
 
@@ -562,10 +562,10 @@ describe('activities (events) page', () => {
     expect(html).not.toContain('Library Drive');
   });
 
-  it('edits a session (with its finance block) inside its own event only', () => {
+  it('edits a session (with its finance block) inside its own activity only', () => {
     const html = renderActivities(
       makeView({
-        editingActivityId: eventA.id,
+        editingActivityId: activityA.id,
         editingSessionId: sessionA1.id,
       }),
     );
@@ -579,27 +579,27 @@ describe('activities (events) page', () => {
     expect(html).not.toContain('Welcomed new volunteers');
   });
 
-  it('keeps an archived year read-only in the event detail while showing its sessions', () => {
+  it('keeps an archived year read-only in the activity detail while showing its sessions', () => {
     const archivedYear = { ...year, status: 'archived' as const };
     const html = renderActivities(
       makeView({
         selectedYear: archivedYear,
         years: [archivedYear],
-        editingActivityId: eventA.id,
+        editingActivityId: activityA.id,
       }),
     );
 
     expect(html).toContain('This academic year is archived');
-    expect(html).toContain('Event details');
+    expect(html).toContain('Activity details');
     expect(html).toContain('Cleared the canal bank');
     expect(html).not.toContain('data-plan-form="edit-activity"');
     expect(html).not.toContain('data-plan-action="start-add-session"');
     expect(html).not.toContain('data-plan-action="start-activity-finance"');
   });
 
-  it('escapes stored event and session text in the list and detail pages', () => {
-    const hostileEvent: Activity = {
-      ...eventA,
+  it('escapes stored activity and session text in the list and detail pages', () => {
+    const hostileActivity: Activity = {
+      ...activityA,
       name: '<script>alert(1)</script>',
     };
     const hostileSession: ActivitySession = {
@@ -607,7 +607,7 @@ describe('activities (events) page', () => {
       description: '"><img src=x>',
     };
     const listHtml = renderActivities(
-      makeView({ activities: [hostileEvent], sessions: [hostileSession] }),
+      makeView({ activities: [hostileActivity], sessions: [hostileSession] }),
     );
     expect(listHtml).not.toContain('<script>alert(1)</script>');
     expect(listHtml).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
@@ -615,9 +615,9 @@ describe('activities (events) page', () => {
 
     const detailHtml = renderActivities(
       makeView({
-        activities: [hostileEvent],
+        activities: [hostileActivity],
         sessions: [hostileSession],
-        editingActivityId: hostileEvent.id,
+        editingActivityId: hostileActivity.id,
       }),
     );
     expect(detailHtml).not.toContain('"><img');

@@ -226,13 +226,13 @@ Implemented in M2:
 - Full regression suite with the existing migration, calculator and export
   coverage still passing.
 
-## Implemented after M8 (event-led sessions)
+## Implemented after M8 (activity-led sessions)
 
-- The Events page lists events only, each with a preview of its activity
-  type, number of sessions and recorded hours. Opening an event shows a
-  dedicated edit page generated from its stored record — the only place its
-  sessions appear in detail and the only place sessions are added or edited
-  (scoped to that event, with no activity picker). See ADR-029.
+- The Activities page lists activities only, each with a preview of its
+  activity type, number of sessions and recorded hours. Opening an activity
+  shows a dedicated edit page generated from its stored record — the only
+  place its sessions appear in detail and the only place sessions are added
+  or edited (scoped to that activity). See ADR-029.
 
 ## Requirements
 
