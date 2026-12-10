@@ -209,7 +209,7 @@ nss-app {
   left: 0;
   z-index: 20;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   height: calc(80px + env(safe-area-inset-bottom));
   padding: 12px 12px env(safe-area-inset-bottom);
   background: var(--md-sys-color-surface-container);
