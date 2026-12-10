@@ -100,10 +100,15 @@ for records that can be audited later.
 - A main activity and a subactivity may each have multiple dated sessions,
   allowing an event to span several days. Each session has its own date,
   duration and optional notes.
-- Attendance is recorded per session. The Activities screen is session-led:
-  a recorded activity is normally flat (created, then given dated sessions with
-  descriptions), and attendance is marked on those sessions directly. Legacy
-  subactivity sessions remain valid and behave the same way.
+- Attendance is recorded per session. The Activities screen is event-led:
+  a session is a member of its event (activity), so the Events page only
+  displays all events — each with a preview of its activity type, number of
+  sessions and recorded hours — plus the ability to add an event or open one
+  for editing. Sessions appear in detail, and are added and edited, only
+  inside the dedicated edit page for that particular event, which is
+  generated from the stored event record. Attendance is marked on those
+  sessions directly. Legacy subactivity sessions remain valid and behave
+  the same way inside their own event's edit page.
 - Student hours are derived from Present attendance at attended sessions
   (any recorded activity) and eligible meeting sessions only.
 - A subactivity may have a different set of students for each session.

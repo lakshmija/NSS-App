@@ -34,6 +34,10 @@ import {
 } from '../src/features/attendance/attendance-page';
 import { renderDashboard } from '../src/features/dashboard/dashboard-page';
 import {
+  renderActivities,
+  type ActivitiesView,
+} from '../src/features/activities/activities-page';
+import {
   renderFinance,
   type FinanceView,
 } from '../src/features/finance/finance-page';
@@ -386,6 +390,238 @@ describe('dashboard page', () => {
     expect(html).not.toContain('<script>alert(1)</script>');
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(html).not.toContain('"><img');
+  });
+});
+
+describe('activities (events) page', () => {
+  const eventA: Activity = {
+    id: 'act-a',
+    actionPlanId: plan.id,
+    parentActivityId: null,
+    definitionId: null,
+    source: 'custom',
+    prescribedKey: null,
+    activityType: 'community_service',
+    name: 'Village Cleanup',
+    description: 'Clean the canal bank',
+    status: 'active',
+    targetMinutes: null,
+    fundingCategory: null,
+    sortOrder: 1,
+    createdAt: '2026-12-07T10:00:00.000Z',
+    updatedAt: '2026-12-07T10:00:00.000Z',
+  };
+  const eventB: Activity = {
+    ...eventA,
+    id: 'act-b',
+    activityType: 'orientation',
+    name: 'Induction Day',
+    sortOrder: 2,
+  };
+  const eventC: Activity = {
+    ...eventA,
+    id: 'act-c',
+    activityType: 'campus_activities',
+    name: 'Library Drive',
+    sortOrder: 3,
+  };
+  const sessionA1: ActivitySession = {
+    id: 'ses-a1',
+    activityId: eventA.id,
+    date: '2026-09-12',
+    minutes: 120,
+    description: 'Cleared the canal bank',
+    createdAt: '2026-12-07T10:00:00.000Z',
+    updatedAt: '2026-12-07T10:00:00.000Z',
+  };
+  const sessionA2: ActivitySession = {
+    ...sessionA1,
+    id: 'ses-a2',
+    date: '2026-09-19',
+    minutes: 60,
+    description: 'Planted saplings',
+  };
+  const sessionB1: ActivitySession = {
+    ...sessionA1,
+    id: 'ses-b1',
+    activityId: eventB.id,
+    date: '2026-10-01',
+    minutes: 90,
+    description: 'Welcomed new volunteers',
+  };
+
+  function makeView(overrides: Partial<ActivitiesView> = {}): ActivitiesView {
+    return {
+      years: [year],
+      plans: [plan],
+      definitions: [],
+      activities: [eventA, eventB, eventC],
+      selectedYear: year,
+      selectedPlan: plan,
+      selectedActivityId: null,
+      selectedActivity: null,
+      sessions: [sessionA1, sessionA2, sessionB1],
+      expenseCategories: [],
+      transactions: [],
+      editingSessionId: null,
+      sessionActivityId: null,
+      financeActivityId: null,
+      financeDirection: null,
+      loading: false,
+      loadError: null,
+      fieldErrors: {},
+      status: null,
+      saving: false,
+      creatingActivity: false,
+      editingActivityId: null,
+      confirmingDeleteActivityId: null,
+      archivingActivityId: null,
+      pendingDeleteSessionId: null,
+      ...overrides,
+    };
+  }
+
+  it('lists only events with a type/session-count preview and no session detail', () => {
+    const html = renderActivities(makeView());
+
+    expect(html).toContain('>Events</h1>');
+    expect(html).toContain('All events');
+    expect(html).toContain('Village Cleanup');
+    expect(html).toContain('Induction Day');
+    expect(html).toContain('Library Drive');
+    // Per-event preview: type, number of sessions and recorded hours.
+    expect(html).toContain('Community Service · 2 sessions · 3 h');
+    expect(html).toContain('Orientation · 1 session · 1.5 h');
+    expect(html).toContain('Campus Activities · 0 sessions · 0 h');
+    expect(html.match(/data-testid="event-preview"/g)).toHaveLength(3);
+    expect(html).toContain(
+      'data-plan-action="start-edit-activity" data-activity-id="act-a"',
+    );
+    expect(html).toContain('data-testid="start-add-activity"');
+    // No session detail or session add/edit forms on the events list.
+    expect(html).not.toContain('Cleared the canal bank');
+    expect(html).not.toContain('Welcomed new volunteers');
+    expect(html).not.toContain('activity-session-row');
+    expect(html).not.toContain('data-plan-form="save-session"');
+    expect(html).not.toContain('data-plan-action="start-add-session"');
+    expect(html).not.toContain('name="sessionDate"');
+    expect(html).not.toContain('id="session-register-heading"');
+    // Event-level money lives inside the event, not the list preview.
+    expect(html).not.toContain('data-plan-action="start-activity-finance"');
+  });
+
+  it('offers View instead of Edit for events in an archived year', () => {
+    const archivedYear = { ...year, status: 'archived' as const };
+    const html = renderActivities(
+      makeView({ selectedYear: archivedYear, years: [archivedYear] }),
+    );
+    expect(html).toContain('>View</md-text-button>');
+    expect(html).not.toContain('>Edit</md-text-button>');
+  });
+
+  it('shows sessions in detail only inside the dedicated edit page for that event', () => {
+    const html = renderActivities(makeView({ editingActivityId: eventA.id }));
+
+    expect(html).toContain('data-testid="event-edit-page"');
+    expect(html).toContain('data-activity-id="act-a"');
+    expect(html).toContain('data-testid="back-to-events"');
+    expect(html).toContain('Back to events');
+    expect(html).toContain('>Village Cleanup</h1>');
+    // The edit form is generated from the stored event record.
+    expect(html).toContain('Edit event');
+    expect(html).toContain('value="Village Cleanup"');
+    // Only this event's sessions appear, in detail.
+    expect(html).toContain('Cleared the canal bank');
+    expect(html).toContain('Planted saplings');
+    expect(html.match(/data-testid="activity-session-row"/g)).toHaveLength(2);
+    expect(html).not.toContain('Welcomed new volunteers');
+    expect(html).not.toContain('Induction Day');
+    expect(html).not.toContain('Library Drive');
+    expect(html).not.toContain('data-testid="activity-row"');
+    // Adding a session is offered inside the event, scoped to it.
+    expect(html).toContain('data-plan-action="start-add-session"');
+    expect(html).toContain('data-activity-id="act-a"');
+    expect(html).not.toContain('data-plan-form="save-session"');
+  });
+
+  it('scopes the add-session form to the open event with no activity picker', () => {
+    const html = renderActivities(
+      makeView({
+        editingActivityId: eventA.id,
+        sessionActivityId: eventA.id,
+      }),
+    );
+
+    expect(html).toContain('Add session to Village Cleanup');
+    expect(html).toContain(
+      'data-plan-form="save-session" data-activity-id="act-a"',
+    );
+    expect(html).not.toContain('id="session-activity"');
+    expect(html).not.toContain('name="activityId"');
+    expect(html).not.toContain('Induction Day');
+    expect(html).not.toContain('Library Drive');
+  });
+
+  it('edits a session (with its finance block) inside its own event only', () => {
+    const html = renderActivities(
+      makeView({
+        editingActivityId: eventA.id,
+        editingSessionId: sessionA1.id,
+      }),
+    );
+
+    expect(html).toContain('Edit session');
+    expect(html).toContain(
+      'data-plan-form="save-session" data-session-id="ses-a1"',
+    );
+    expect(html).toContain('data-testid="session-finance"');
+    expect(html).toContain('Fund raised (optional, one per session)');
+    expect(html).not.toContain('Welcomed new volunteers');
+  });
+
+  it('keeps an archived year read-only in the event detail while showing its sessions', () => {
+    const archivedYear = { ...year, status: 'archived' as const };
+    const html = renderActivities(
+      makeView({
+        selectedYear: archivedYear,
+        years: [archivedYear],
+        editingActivityId: eventA.id,
+      }),
+    );
+
+    expect(html).toContain('This academic year is archived');
+    expect(html).toContain('Event details');
+    expect(html).toContain('Cleared the canal bank');
+    expect(html).not.toContain('data-plan-form="edit-activity"');
+    expect(html).not.toContain('data-plan-action="start-add-session"');
+    expect(html).not.toContain('data-plan-action="start-activity-finance"');
+  });
+
+  it('escapes stored event and session text in the list and detail pages', () => {
+    const hostileEvent: Activity = {
+      ...eventA,
+      name: '<script>alert(1)</script>',
+    };
+    const hostileSession: ActivitySession = {
+      ...sessionA1,
+      description: '"><img src=x>',
+    };
+    const listHtml = renderActivities(
+      makeView({ activities: [hostileEvent], sessions: [hostileSession] }),
+    );
+    expect(listHtml).not.toContain('<script>alert(1)</script>');
+    expect(listHtml).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(listHtml).not.toContain('Cleared the canal bank');
+
+    const detailHtml = renderActivities(
+      makeView({
+        activities: [hostileEvent],
+        sessions: [hostileSession],
+        editingActivityId: hostileEvent.id,
+      }),
+    );
+    expect(detailHtml).not.toContain('"><img');
+    expect(detailHtml).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
   });
 });
 

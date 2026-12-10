@@ -21,7 +21,7 @@ export interface SecondaryNavItem {
 
 export const PRIMARY_NAV: readonly NavItem[] = [
   { route: 'dashboard', label: 'Home', icon: 'dashboard' },
-  { route: 'activities', label: 'Activities', icon: 'eventAvailable' },
+  { route: 'activities', label: 'Events', icon: 'eventAvailable' },
   { route: 'attendance', label: 'Attendance', icon: 'groups' },
   { route: 'more', label: 'More', icon: 'moreHoriz' },
 ];
@@ -67,7 +67,7 @@ export const SECONDARY_NAV: readonly SecondaryNavItem[] = [
 export const ROUTE_TITLES: Record<RouteId, string> = {
   dashboard: 'NSS Officer Desk',
   'action-plan': 'Action Plan',
-  activities: 'Activities',
+  activities: 'Events',
   students: 'Students',
   attendance: 'Attendance',
   finance: 'Finance',

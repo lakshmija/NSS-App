@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createDatabase, type NssDatabase } from '../src/data/db';
 import { createActionPlanRepository } from '../src/data/action-plan-repository';
 import { createActivityRepository } from '../src/data/activity-repository';
+import { createAttendanceRepository } from '../src/data/attendance-repository';
+import { createFinanceRepository } from '../src/data/finance-repository';
+import { ActionPlanController } from '../src/features/action-plan/action-plan-controller';
 import { sessionInputSchema } from '../src/data/schemas';
 import { type Activity, type ActivitySession } from '../src/domain/activity';
 import { buildActivityContributions, buildPlanProgress } from '../src/domain/plan-progress';
@@ -459,5 +462,95 @@ describe('schema v3 -> v4 migration', () => {
     expect(await activityRepository.getActivity(activity.id)).toMatchObject({
       name: 'Health Camp',
     });
+  });
+});
+
+describe('event-led session workflow (controller state)', () => {
+  async function fixture() {
+    const db = makeDatabase();
+    const actionPlanRepository = createActionPlanRepository(db, {
+      now: () => '2026-12-07T10:00:00.000Z',
+      newId: nextActivityId,
+    });
+    const activityRepository = createActivityRepository(db, {
+      now: () => '2026-12-07T10:00:00.000Z',
+      newId: nextActivityId,
+    });
+    const { plan } = await actionPlanRepository.createAcademicYear(yearInput);
+    const first = await activityRepository.createActivity(
+      activityInput(plan.id, { name: 'Health Camp' }),
+    );
+    const second = await activityRepository.createActivity(
+      activityInput(plan.id, {
+        name: 'Induction Day',
+        activityType: 'orientation',
+      }),
+    );
+    const session = await activityRepository.createSession({
+      activityId: second.id,
+      date: '2026-09-12',
+      minutes: 90,
+      description: 'Welcomed new volunteers',
+    });
+    const controller = new ActionPlanController(
+      actionPlanRepository,
+      activityRepository,
+      createAttendanceRepository(db),
+      createFinanceRepository(db),
+      { onChange: () => undefined },
+    );
+    await controller.load();
+    return { controller, first, second, session };
+  }
+
+  it('opens the owning event edit page for add-session and edit-session shortcuts', async () => {
+    const { controller, first, second, session } = await fixture();
+
+    expect(controller.activitiesView().editingActivityId).toBeNull();
+
+    // Dashboard "add session" opens that event's page with the scoped
+    // add-session form open inside it.
+    controller.beginAddSession(second.id);
+    let view = controller.activitiesView();
+    expect(view.editingActivityId).toBe(second.id);
+    expect(view.sessionActivityId).toBe(second.id);
+    expect(view.editingSessionId).toBeNull();
+
+    // Dashboard "edit session" opens the session's own event page.
+    controller.beginEditSession(session.id);
+    view = controller.activitiesView();
+    expect(view.editingActivityId).toBe(session.activityId);
+    expect(view.editingSessionId).toBe(session.id);
+    expect(view.sessionActivityId).toBeNull();
+
+    // Cancelling the session editor stays inside the event.
+    controller.handleAction('cancel-edit-session', {} as DOMStringMap);
+    view = controller.activitiesView();
+    expect(view.editingSessionId).toBeNull();
+    expect(view.editingActivityId).toBe(second.id);
+
+    // Back to events returns to the list.
+    controller.handleAction('back-to-events', {} as DOMStringMap);
+    view = controller.activitiesView();
+    expect(view.editingActivityId).toBeNull();
+    expect(view.sessionActivityId).toBeNull();
+
+    // Starting an add-session from the list opens its event first.
+    controller.handleAction('start-add-session', {
+      activityId: first.id,
+    } as DOMStringMap);
+    view = controller.activitiesView();
+    expect(view.editingActivityId).toBe(first.id);
+    expect(view.sessionActivityId).toBe(first.id);
+
+    // Event money also opens (and stays on) the event edit page.
+    controller.handleAction('start-activity-finance', {
+      activityId: first.id,
+      financeDirection: 'outgoing',
+    } as DOMStringMap);
+    view = controller.activitiesView();
+    expect(view.editingActivityId).toBe(first.id);
+    expect(view.financeActivityId).toBe(first.id);
+    expect(view.sessionActivityId).toBeNull();
   });
 });

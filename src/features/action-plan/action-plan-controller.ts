@@ -285,38 +285,38 @@ export class ActionPlanController {
     return pool[0]?.id ?? null;
   }
 
-  /** Close every other editor so only one form is ever open at a time. */
-  private clearEditors(except?: 'activity' | 'session' | 'finance'): void {
-    if (except !== 'activity') {
-      this.creatingActivity = false;
-      this.editingActivityId = null;
-    }
-    if (except !== 'session') {
-      this.editingSessionId = null;
-      this.sessionActivityId = null;
-    }
-    if (except !== 'finance') {
-      this.financeActivityId = null;
-      this.financeDirection = null;
-    }
-  }
-
-  /** Start the add-session flow, optionally for one activity. */
+  /**
+   * Start the add-session flow inside one event. A session is a member of
+   * its event, so this always opens that event's dedicated edit page (with
+   * the add-session form scoped to it) instead of a page-level session form.
+   */
   beginAddSession(activityId?: string): void {
-    this.clearEditors('session');
-    this.sessionActivityId =
-      activityId ?? this.selectedActivityId ?? this.firstPlanActivityId();
+    const targetId =
+      activityId ??
+      this.editingActivityId ??
+      this.selectedActivityId ??
+      this.firstPlanActivityId();
+    this.creatingActivity = false;
+    this.financeActivityId = null;
+    this.financeDirection = null;
+    this.editingActivityId = targetId;
+    this.sessionActivityId = targetId;
     this.editingSessionId = null;
+    if (targetId) this.selectedActivityId = targetId;
     this.clearMessages();
     this.emit();
   }
 
-  /** Open one recorded session (including its optional money block). */
+  /** Open one recorded session inside its own event's edit page. */
   beginEditSession(sessionId: string): void {
     const session = this.sessions.find((item) => item.id === sessionId);
-    this.clearEditors('session');
+    this.creatingActivity = false;
+    this.financeActivityId = null;
+    this.financeDirection = null;
+    this.editingActivityId = session?.activityId ?? null;
     this.editingSessionId = sessionId;
-    this.sessionActivityId = session?.activityId ?? null;
+    this.sessionActivityId = null;
+    if (session) this.selectedActivityId = session.activityId;
     this.clearMessages();
     this.emit();
   }
@@ -478,13 +478,24 @@ export class ActionPlanController {
         this.financeDirection = null;
         this.clearMessages();
         break;
-      case 'start-add-session':
-        this.clearEditors('session');
-        this.sessionActivityId =
-          activityId ?? this.selectedActivityId ?? this.firstPlanActivityId();
+      case 'start-add-session': {
+        // Sessions are added inside their event: open that event's edit
+        // page first, then show its (scoped) add-session form.
+        const targetId =
+          activityId ??
+          this.editingActivityId ??
+          this.selectedActivityId ??
+          this.firstPlanActivityId();
+        this.creatingActivity = false;
+        this.financeActivityId = null;
+        this.financeDirection = null;
+        this.editingActivityId = targetId;
+        this.sessionActivityId = targetId;
         this.editingSessionId = null;
+        if (targetId) this.selectedActivityId = targetId;
         this.clearMessages();
         break;
+      }
       case 'cancel-add-session':
         this.sessionActivityId = null;
         this.editingSessionId = null;
@@ -494,9 +505,14 @@ export class ActionPlanController {
         const session = this.sessions.find(
           (item) => item.id === dataset.sessionId,
         );
-        this.clearEditors('session');
+        // Edit the session inside its own event's dedicated edit page.
+        this.creatingActivity = false;
+        this.financeActivityId = null;
+        this.financeDirection = null;
+        this.editingActivityId = session?.activityId ?? null;
         this.editingSessionId = dataset.sessionId ?? null;
-        this.sessionActivityId = session?.activityId ?? null;
+        this.sessionActivityId = null;
+        if (session) this.selectedActivityId = session.activityId;
         this.clearMessages();
         break;
       }
@@ -506,7 +522,12 @@ export class ActionPlanController {
         this.clearMessages();
         break;
       case 'start-activity-finance':
-        this.clearEditors('finance');
+        // Activity money is recorded inside the event's edit page, so opening
+        // it must keep that page open rather than closing back to the list.
+        this.creatingActivity = false;
+        this.editingActivityId = activityId ?? this.editingActivityId;
+        this.editingSessionId = null;
+        this.sessionActivityId = null;
         this.financeActivityId = activityId;
         this.financeDirection = dataset.financeDirection === 'incoming'
           ? 'incoming'
@@ -523,12 +544,27 @@ export class ActionPlanController {
         this.clearMessages();
         break;
       case 'start-edit-activity':
-        this.clearEditors('activity');
+        // Open the dedicated edit page for this one event, generated from
+        // its stored record; any session/finance editor starts closed.
+        this.creatingActivity = false;
         this.editingActivityId = activityId;
+        this.editingSessionId = null;
+        this.sessionActivityId = null;
+        this.financeActivityId = null;
+        this.financeDirection = null;
+        this.pendingDeleteSessionId = null;
+        if (activityId) this.selectedActivityId = activityId;
         this.clearMessages();
         break;
       case 'cancel-edit-activity':
+      case 'back-to-events':
         this.editingActivityId = null;
+        this.editingSessionId = null;
+        this.sessionActivityId = null;
+        this.financeActivityId = null;
+        this.financeDirection = null;
+        this.pendingDeleteSessionId = null;
+        this.confirmingDeleteActivityId = null;
         this.clearMessages();
         break;
       case 'start-archive-activity':
@@ -1029,16 +1065,18 @@ export class ActionPlanController {
         targetMinutes,
       });
       this.creatingActivity = false;
-      this.editingActivityId = null;
       this.selectedActivityId = created.id;
-      // The next step is its first session: open the add-session form for the
-      // activity that was just recorded.
+      // The new event opens on its dedicated edit page, where its first
+      // session can be added inside it.
+      this.editingActivityId = created.id;
       this.sessionActivityId = created.id;
       this.editingSessionId = null;
+      this.financeActivityId = null;
+      this.financeDirection = null;
       await this.refreshData(plan.academicYearId);
       this.status = {
         tone: 'success',
-        message: 'Activity recorded. Add its first session below.',
+        message: 'Event recorded. Add its first session.',
       };
     } catch (error) {
       this.status = { tone: 'error', message: errorMessage(error) };
@@ -1129,10 +1167,15 @@ export class ActionPlanController {
         description: fields.data.description,
         targetMinutes,
       });
-      this.editingActivityId = null;
+      // Stay on this event's edit page so its sessions remain in view.
+      this.editingActivityId = updated.id;
+      this.editingSessionId = null;
+      this.sessionActivityId = null;
+      this.financeActivityId = null;
+      this.financeDirection = null;
       this.fieldErrors = {};
       await this.refreshData(plan.academicYearId);
-      this.status = { tone: 'success', message: 'Activity saved.' };
+      this.status = { tone: 'success', message: 'Event saved.' };
       if (updated.id) this.selectedActivityId = updated.id;
     } catch (error) {
       this.status = { tone: 'error', message: errorMessage(error) };
@@ -1146,6 +1189,7 @@ export class ActionPlanController {
     const activityId =
       readFormField(form, 'activityId') ||
       form.dataset.activityId ||
+      this.editingActivityId ||
       this.selectedActivityId ||
       '';
     const sessionId = form.dataset.sessionId ?? null;
@@ -1193,6 +1237,9 @@ export class ActionPlanController {
           description,
         });
       }
+      // Stay inside the owning event's edit page after saving its session.
+      this.editingActivityId = activity.id;
+      this.selectedActivityId = activity.id;
       this.editingSessionId = null;
       this.sessionActivityId = null;
       await this.refreshData(activity.actionPlanId
@@ -1380,10 +1427,17 @@ export class ActionPlanController {
     try {
       await this.activityRepository.archiveActivity(activityId);
       this.archivingActivityId = null;
+      if (this.editingActivityId === activityId) {
+        this.editingActivityId = null;
+        this.editingSessionId = null;
+        this.sessionActivityId = null;
+        this.financeActivityId = null;
+        this.financeDirection = null;
+      }
       await this.refreshData();
       this.status = {
         tone: 'success',
-        message: 'Activity archived. It no longer contributes to plan hours.',
+        message: 'Event archived. It no longer contributes to plan hours.',
       };
     } catch (error) {
       this.status = { tone: 'error', message: errorMessage(error) };
@@ -1400,10 +1454,17 @@ export class ActionPlanController {
       await this.activityRepository.deleteActivity(activityId);
       this.confirmingDeleteActivityId = null;
       this.selectedActivityId = null;
+      if (this.editingActivityId === activityId) {
+        this.editingActivityId = null;
+        this.editingSessionId = null;
+        this.sessionActivityId = null;
+        this.financeActivityId = null;
+        this.financeDirection = null;
+      }
       await this.refreshData();
       this.status = {
         tone: 'success',
-        message: 'Activity and its linked sessions were deleted.',
+        message: 'Event and its linked sessions were deleted.',
       };
     } catch (error) {
       this.status = { tone: 'error', message: errorMessage(error) };
@@ -1493,6 +1554,10 @@ export class ActionPlanController {
     this.archivingActivityId = null;
     this.selectedActivityId = null;
     this.pendingDeleteSessionId = null;
+    this.editingSessionId = null;
+    this.sessionActivityId = null;
+    this.financeActivityId = null;
+    this.financeDirection = null;
   }
 
   private async deleteSession(sessionId: string): Promise<void> {
