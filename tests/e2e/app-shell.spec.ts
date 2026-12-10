@@ -368,6 +368,34 @@ test('shell loads, action plans persist and the app reopens offline', async ({
     'Saved on this device.',
   );
 
+  // M8: create a local backup, preview it, cancel safely and merge it back.
+  // The merge only adds missing rows, so the saved settings stay unchanged.
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Create backup' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(
+    /^nss-officer-backup-\d{4}-\d{2}-\d{2}\.json$/,
+  );
+  const backupPath = await download.path();
+  expect(backupPath).toBeTruthy();
+  await expect(page.locator('[data-backup-status]')).toContainText(
+    'Backup created',
+  );
+
+  await page.locator('#backup-file-input').setInputFiles(backupPath!);
+  await expect(page.getByTestId('backup-preview')).toBeVisible();
+  await expect(page.getByTestId('backup-preview-counts')).toContainText(
+    'Students 1',
+  );
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByTestId('backup-preview')).toHaveCount(0);
+
+  await page.locator('#backup-file-input').setInputFiles(backupPath!);
+  await page.getByRole('button', { name: 'Restore with merge' }).click();
+  await expect(
+    page.getByText('Backup merged on this device. Only missing records were added.'),
+  ).toBeVisible();
+
   const localStorageKeys = await page.evaluate(() => Object.keys(localStorage));
   expect(localStorageKeys.filter((key) => key !== 'nss:theme')).toEqual([]);
 

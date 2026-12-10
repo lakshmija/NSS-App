@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { ACTIVITY_TYPES, DEFINITION_SOURCES } from '../domain/action-plan';
+import { BACKUP_APP_ID, BACKUP_FORMAT_VERSION } from '../domain/backup';
 import { ATTENDANCE_STATUSES } from '../domain/attendance';
 import {
   FUNDING_CATEGORIES,
@@ -767,3 +768,63 @@ export const fundraiserDetailSchema = fundraiserFieldsSchema
     updatedAt: z.string().min(1),
   })
   .superRefine(refineFundraiserQuantities);
+
+/**
+ * Versioned full-backup file: every domain table plus the database schema
+ * version, as produced by the backup feature. The shape is strict so a backup
+ * from a different app version or format cannot be half-applied.
+ */
+const isoInstantSchema = z.string().min(1).superRefine((value, context) => {
+  if (Number.isNaN(Date.parse(value))) {
+    context.addIssue({
+      code: 'custom',
+      path: [],
+      message: 'Exported at must be a valid ISO-8601 instant.',
+    });
+  }
+});
+
+export const backupFileSchema = z
+  .object({
+    app: z.string().min(1),
+    version: z.number().int(),
+    exportedAt: isoInstantSchema,
+    schemaVersion: z.number().int().min(1),
+    tables: z
+      .object({
+        settings: z.array(unitProfileSchema),
+        academicYears: z.array(academicYearSchema),
+        actionPlans: z.array(actionPlanSchema),
+        activityDefinitions: z.array(activityDefinitionSchema),
+        activities: z.array(activitySchema),
+        activitySessions: z.array(activitySessionSchema),
+        students: z.array(studentSchema),
+        studentEnrollments: z.array(studentEnrollmentSchema),
+        activityAttendance: z.array(activityAttendanceSchema),
+        meetings: z.array(meetingSchema),
+        meetingAttendance: z.array(meetingAttendanceSchema),
+        expenseCategories: z.array(expenseCategorySchema),
+        financialTransactions: z.array(financialTransactionSchema),
+        fundraiserDetails: z.array(fundraiserDetailSchema),
+      })
+      .strict(),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (value.app !== BACKUP_APP_ID) {
+      context.addIssue({
+        code: 'custom',
+        path: ['app'],
+        message: `Backup app must be ${BACKUP_APP_ID}.`,
+      });
+    }
+    if (value.version !== BACKUP_FORMAT_VERSION) {
+      context.addIssue({
+        code: 'custom',
+        path: ['version'],
+        message: `Backup version must be ${BACKUP_FORMAT_VERSION}.`,
+      });
+    }
+  });
+
+export type ValidatedBackupFile = z.infer<typeof backupFileSchema>;

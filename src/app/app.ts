@@ -54,6 +54,7 @@ import {
   type ExportDocument,
 } from '../features/exports/export-document';
 import { downloadExport } from '../features/exports/export-service';
+import { BackupController } from '../features/backup/backup-controller';
 import { renderMore } from '../features/more/more-page';
 import { ReportsController } from '../features/reports/reports-controller';
 import { renderReports } from '../features/reports/reports-page';
@@ -138,6 +139,7 @@ export class NssApp extends HTMLElement {
   private readonly attendance: AttendanceController;
   private readonly reports: ReportsController;
   private readonly finance: FinanceController;
+  private readonly backup: BackupController;
 
   private route: RouteId;
   private themeMode: ThemeMode;
@@ -202,6 +204,7 @@ export class NssApp extends HTMLElement {
       this.financeRepository,
       { onChange: () => this.renderRoute() },
     );
+    this.backup = new BackupController(this.db);
 
     this.themeMode = loadThemeMode(this.storage);
     this.profile = createDefaultUnitProfile();
@@ -401,6 +404,7 @@ export class NssApp extends HTMLElement {
           swRegistered: this.swRegistered,
           storage: this.storageSnapshot,
           storageRequesting: this.storageRequesting,
+          backup: this.backup.view(),
         });
         break;
       case 'more':
@@ -572,6 +576,30 @@ export class NssApp extends HTMLElement {
     }
     if (action === 'request-persistent-storage') {
       void this.requestStorage();
+      return;
+    }
+    if (action === 'create-backup') {
+      void this.runCreateBackup();
+      return;
+    }
+    if (action === 'restore-file') {
+      const backupInput = this.querySelector<HTMLInputElement>(
+        '#backup-file-input',
+      );
+      backupInput?.click();
+      return;
+    }
+    if (action === 'restore-mode-replace') {
+      void this.runRestore('replace');
+      return;
+    }
+    if (action === 'restore-mode-merge') {
+      void this.runRestore('merge');
+      return;
+    }
+    if (action === 'restore-cancel') {
+      this.backup.cancelPreview();
+      if (this.route === 'settings') this.renderRoute();
       return;
     }
 
@@ -774,6 +802,16 @@ export class NssApp extends HTMLElement {
       return;
     }
 
+    const backupFileInput = target.closest<HTMLInputElement>(
+      '#backup-file-input',
+    );
+    const backupFile = backupFileInput?.files?.[0];
+    if (backupFile) {
+      backupFileInput.value = '';
+      void this.acceptBackupFile(backupFile);
+      return;
+    }
+
     const fileInput = target.closest<HTMLInputElement>('#prescribed-file');
     const file = fileInput?.files?.[0];
     if (file) {
@@ -941,6 +979,55 @@ export class NssApp extends HTMLElement {
     } catch {
       this.showSnackbar('That file could not be read. Nothing was imported.');
     }
+  }
+
+  private async runCreateBackup(): Promise<void> {
+    const result = await this.backup.createBackup();
+    if (result.ok) {
+      this.showSnackbar(`Backup downloaded (${result.fileName}). No data left the device.`);
+    } else {
+      this.showSnackbar(result.message);
+    }
+    if (this.route === 'settings') this.renderRoute();
+  }
+
+  private async acceptBackupFile(file: File): Promise<void> {
+    const result = await this.backup.acceptBackupFile(file);
+    if (!result.ok) {
+      this.showSnackbar(result.message);
+    }
+    if (this.route === 'settings') this.renderRoute();
+  }
+
+  private async runRestore(
+    mode: 'replace' | 'merge',
+  ): Promise<void> {
+    const pending = this.backup.confirmRestore(mode);
+    if (this.route === 'settings') this.renderRoute();
+    const result = await pending;
+    if (!result.ok) {
+      this.showSnackbar(result.message);
+      if (this.route === 'settings') this.renderRoute();
+      return;
+    }
+    await this.reloadAfterRestore();
+    this.showSnackbar(
+      mode === 'replace'
+        ? 'Backup restored on this device. Local records were replaced.'
+        : 'Backup merged on this device. Only missing records were added.',
+    );
+  }
+
+  private async reloadAfterRestore(): Promise<void> {
+    await Promise.all([
+      this.loadProfile(),
+      this.actionPlan.load(),
+      this.students.load(),
+      this.attendance.load(),
+      this.reports.load(),
+      this.finance.load(),
+    ]);
+    this.renderRoute();
   }
 
   private async requestStorage(): Promise<void> {

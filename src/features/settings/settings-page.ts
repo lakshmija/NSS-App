@@ -7,6 +7,11 @@ import { formatBytes } from '../../shared/format';
 import { escapeHtml } from '../../shared/html';
 import { icon } from '../../shared/icons';
 import type { ThemeMode } from '../../shared/theme';
+import type { BackupView } from '../backup/backup-controller';
+import {
+  BACKUP_TABLE_LABELS,
+  BACKUP_TABLE_ORDER,
+} from '../../domain/backup';
 
 export interface SettingsView {
   profile: UnitProfile;
@@ -24,6 +29,8 @@ export interface SettingsView {
   swRegistered: boolean;
   storage: StorageSnapshot;
   storageRequesting: boolean;
+  /** Optional local-backup/restore state rendered in the storage section. */
+  backup?: BackupView;
 }
 
 function persistenceTitle(storage: StorageSnapshot): string {
@@ -34,10 +41,10 @@ function persistenceTitle(storage: StorageSnapshot): string {
 
 function persistenceSupport(storage: StorageSnapshot): string {
   if (storage.persisted === true) {
-    return 'The browser should keep this origin’s data unless you clear it. Keep a manual backup once backup ships.';
+    return 'The browser should keep this origin’s data unless you clear it. Keep a manual backup for device loss.';
   }
   if (storage.persisted === false) {
-    return 'The browser may evict local data under storage pressure. Keep a manual backup once backup ships.';
+    return 'The browser may evict local data under storage pressure. Keep a manual backup for device loss or reset.';
   }
   return storage.supported
     ? 'This browser did not report whether storage is persistent.'
@@ -256,10 +263,71 @@ export function renderSettings(view: SettingsView): string {
           <div class="settings-row__text">
             <span class="settings-row__title">IndexedDB schema</span>
             <span class="settings-row__support">
-              Versioned Dexie database · unit profile persisted locally
+              Versioned Dexie database · NSS records persisted locally
             </span>
           </div>
         </div>
+      </section>
+
+      <section class="settings-group" aria-labelledby="backup-heading">
+        <div class="settings-group__header">
+          <h2 class="settings-group__title" id="backup-heading">Backup and restore</h2>
+          <p class="settings-group__body">
+            Optional full snapshot of the NSS records stored on this device. A
+            backup file is validated and integrity-checked before it can be
+            restored.
+          </p>
+        </div>
+        <div class="settings-row">
+          <span class="settings-row__icon">${icon('cloudDone')}</span>
+          <div class="settings-row__text">
+            <span class="settings-row__title">Create backup</span>
+            <span class="settings-row__support">
+              Downloads a versioned JSON file of every local record. No data
+              leaves the device.
+            </span>
+          </div>
+          <md-outlined-button data-action="create-backup" ${view.backup?.busy ? 'disabled' : ''}>
+            ${icon('download', { slot: 'icon' })}
+            ${view.backup?.busy ? 'Creating…' : 'Create backup'}
+          </md-outlined-button>
+        </div>
+        <div class="settings-row">
+          <span class="settings-row__icon">${icon('cloudOff')}</span>
+          <div class="settings-row__text">
+            <span class="settings-row__title">Restore from a backup file</span>
+            <span class="settings-row__support">
+              The file is validated and integrity-checked before anything is
+              written.
+            </span>
+          </div>
+          <label class="field-label" for="backup-file-input">Backup JSON file</label>
+          <input
+            class="file-field"
+            id="backup-file-input"
+            type="file"
+            accept="application/json,.json"
+          />
+        </div>
+        ${backupPreviewMarkup(view.backup)}
+        ${
+          view.backup?.status
+            ? `<div class="callout callout--${view.backup.status.tone}" role="${
+                view.backup.status.tone === 'error' ? 'alert' : 'status'
+              }" data-backup-status>
+                <span class="callout__icon">${
+                  view.backup.status.tone === 'error'
+                    ? icon('error')
+                    : view.backup.status.tone === 'success'
+                      ? icon('checkCircle')
+                      : icon('info')
+                }</span>
+                <div>
+                  <p class="callout__body">${escapeHtml(view.backup.status.message)}</p>
+                </div>
+              </div>`
+            : ''
+        }
       </section>
 
       <section class="settings-group" aria-labelledby="install-heading">
@@ -325,6 +393,62 @@ export function renderSettings(view: SettingsView): string {
       <footer class="page-footer">
         ${icon('lock')} No accounts. No servers. No telemetry.
       </footer>
+    </div>
+  `;
+}
+
+function backupPreviewMarkup(backup: BackupView | undefined): string {
+  const preview = backup?.preview;
+  if (!preview) {
+    return `
+      <div class="settings-row">
+        <span class="settings-row__icon">${icon('info')}</span>
+        <div class="settings-row__text">
+          <span class="settings-row__title">No backup file selected</span>
+          <span class="settings-row__support">
+            Create a backup or choose a saved NSS Officer Desk JSON file to
+            preview before restoring.
+          </span>
+        </div>
+      </div>
+    `;
+  }
+
+  const counts = BACKUP_TABLE_ORDER.map(
+    (key) => `
+      <span class="badge badge--muted">${escapeHtml(BACKUP_TABLE_LABELS[key] ?? key)} ${preview.counts[key] ?? 0}</span>`,
+  ).join('');
+
+  return `
+    <div class="stack-form" data-testid="backup-preview">
+      <h3 class="form-title">Restore preview</h3>
+      <p class="form-help">File: ${escapeHtml(preview.fileName)}</p>
+      <div class="import-summary" data-testid="backup-preview-counts">${counts}</div>
+      ${
+        preview.integrityErrors.length > 0
+          ? `<div class="callout callout--error" role="alert">
+              <span class="callout__icon">${icon('error')}</span>
+              <div>
+                <p class="callout__title">Backup references look broken</p>
+                <p class="callout__body">${escapeHtml(preview.integrityErrors[0] ?? 'One or more record references are invalid.')}</p>
+              </div>
+            </div>`
+          : ''
+      }
+      <div class="form-actions">
+        <md-filled-button
+          class="button-danger"
+          data-action="restore-mode-replace"
+          ${backup?.busy ? 'disabled' : ''}
+        >
+          ${icon('refresh', { slot: 'icon' })}
+          Restore with replace
+        </md-filled-button>
+        <md-outlined-button data-action="restore-mode-merge" ${backup?.busy ? 'disabled' : ''}>
+          Restore with merge
+        </md-outlined-button>
+        <md-text-button data-action="restore-cancel">Cancel</md-text-button>
+      </div>
     </div>
   `;
 }
