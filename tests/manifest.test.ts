@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { manifest, workbox } from '../pwa.config';
+import { createManifest, createWorkbox, manifest, workbox } from '../pwa.config';
 
 const publicDir = resolve(__dirname, '..', 'public');
 
@@ -97,5 +97,18 @@ describe('web app manifest', () => {
     expect(workbox.globPatterns.join(' ')).toContain('woff2');
     expect(workbox.navigateFallback).toBe('/index.html');
     expect(workbox.cleanupOutdatedCaches).toBe(true);
+  });
+
+  it('moves the manifest scope, shortcuts and fallback under a Pages base path', () => {
+    const pagesManifest = createManifest('/NSS-App/');
+    const pagesWorkbox = createWorkbox('/NSS-App/');
+
+    expect(pagesManifest.id).toBe('/NSS-App/');
+    expect(pagesManifest.start_url).toBe('/NSS-App/');
+    expect(pagesManifest.scope).toBe('/NSS-App/');
+    expect(pagesManifest.shortcuts?.map((shortcut) => shortcut.url)).toContain(
+      '/NSS-App/#/dashboard',
+    );
+    expect(pagesWorkbox.navigateFallback).toBe('/NSS-App/index.html');
   });
 });

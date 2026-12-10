@@ -254,14 +254,18 @@ filters are printed in the output.
 ### Secure context and installation
 
 Service workers and standard PWA installation generally require a secure context
-(HTTPS or localhost). The production install path is unresolved because the
-officer's phone OS/browser is unknown.
+(HTTPS or localhost). The chosen static host is **GitHub Pages**, served from the
+repository project path (`/NSS-App/`). The deployment workflow sets
+`GITHUB_PAGES_BASE=/NSS-App/`; Vite applies it to assets and the PWA manifest, and
+the service-worker navigation fallback moves under the same path. Local builds
+without that variable stay at `/`.
 
 Viable options to discuss with the user:
 
-1. **HTTPS static hosting.** Host only static app files; application data remains
-   on-device. Requires explicit approval and a deployment decision. This does not
-   send NSS records to the server.
+1. **HTTPS static hosting.** GitHub Pages hosts only the static app files;
+   application data remains on-device. The deployment workflow is in
+   `.github/workflows/pages.yml` and the user must enable Pages with the GitHub
+   Actions source.
 2. **Local wrapper.** A native shell or local packaging option if strict local
    installation is required. Requires explicit approval and adds toolchain/SDK
    requirements.

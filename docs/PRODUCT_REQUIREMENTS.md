@@ -401,8 +401,9 @@ one.
 - The app's runtime data path must be local; do not describe it as "fully local"
   if it requires remote data services.
 - Service workers and standard PWA installation generally require a secure
-  context (HTTPS or localhost). The production install method is unresolved
-  until the phone OS/browser is known. See ADR-011.
+  context (HTTPS or localhost). GitHub Pages is the selected static host, served
+  under `/NSS-App/`; the deployment workflow builds with that base path. See
+  ADR-011.
 
 ## 12. Accessibility and mobile UX
 

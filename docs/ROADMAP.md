@@ -545,9 +545,10 @@ on the officer's phone.
 - No known failing tests; `npm run verify` passes.
 - Critical journeys work offline after installation.
 - Accessibility checks pass for the main flows.
-- The officer's install method is documented and verified, not assumed. Documented;
-  on-device verification is pending the officer's phone OS/browser and approval
-  (ADR-011).
+- The officer's install method is documented and verified, not assumed. GitHub
+  Pages static hosting under `/NSS-App/` is documented and the deployment
+  workflow is prepared; on-device verification is pending pushing `main`,
+  enabling Pages and checking the installed app (ADR-011).
 - README and all blueprint docs match the implemented behaviour.
 
 **Version:** `1.0.0`
@@ -568,21 +569,25 @@ on the officer's phone.
   reloads every controller after a successful restore.
 - `npm run lint` - passed.
 - `npm run typecheck` - passed.
-- `npm test` - 16 files, 177 tests passed, including 23 backup tests covering
+- `npm test` - 16 files, 178 tests passed, including 23 backup tests covering
   schema validation, dangling references, duplicate ids/unique keys, replace,
   merge rollback, preview cancellation and newer-schema rejection.
 - `npm run build` - passed; PWA precached 22 entries.
 - `node scripts/verify-build.mjs` - 9/9 checks passed, including zero remote
   origins and a 1825.3 KiB bundle inside the documented 2 MiB budget.
+- `GITHUB_PAGES_BASE=/NSS-App/ npm run verify` - passed. The manifest scope,
+  start URL, shortcuts and service-worker fallback move under `/NSS-App/`, so the
+  GitHub Pages project URL is installable from the correct origin.
 - `npm run test:e2e` - 1 Playwright journey passed on installed Chrome headless,
   including backup creation/download, preview counts, safe cancellation, merge,
   offline reload and no remote requests.
-- Limitation: real phone installation remains unverified because the officer's
-  phone OS/browser and hosting approval are still unresolved (ADR-011).
+- Limitation: real phone installation remains unverified because the Pages
+  deployment has not been pushed and enabled yet (ADR-011).
 
 ## Recommended immediate next milestone
 
-M8 is complete and released locally as `1.0.0`. The next step is the officer's
-phone installation verification, which still requires the user's answer about the
-phone OS/browser and approval for hosting. Keep the export totals tied to the
-shared report projections when adding further report types.
+M8 is complete and released locally as `1.0.0`. The next step is to push `main`,
+enable GitHub Pages with the GitHub Actions source, install from
+`https://<github-user>.github.io/NSS-App/` and verify the installed app on the
+officer's phone. Keep the export totals tied to the shared report projections when
+adding further report types.

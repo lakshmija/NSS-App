@@ -299,24 +299,54 @@ but the deployment choice still needs the user's decision.
 
 ## Installation on a phone
 
-PWA service workers require a **secure context**: HTTPS or localhost. The first
-install method is unresolved until the officer's phone OS/browser is known.
+PWA service workers require a **secure context**: HTTPS or localhost. The chosen
+static hosting method is **GitHub Pages**, with app files at
 
-Viable options:
+`https://<github-user>.github.io/NSS-App/`
 
-1. **HTTPS static hosting** with approval. Only the static app files are hosted;
-   NSS records remain on the device.
-2. **A local/native wrapper** if strict local packaging is required. This needs
+Only the static app files are hosted; NSS records remain on the phone in
+IndexedDB.
+
+### Deploy with GitHub Pages
+
+A deployment workflow is included at `.github/workflows/pages.yml`. It builds
+with `GITHUB_PAGES_BASE=/NSS-App/`, runs the full verification gate and uploads
+`dist/` through GitHub Actions.
+
+1. Commit and push the `main` branch.
+2. In the GitHub repository, open **Settings → Pages**.
+3. Under **Build and deployment**, set **Source** to **GitHub Actions**.
+4. Open the **Actions** tab and run **Deploy GitHub Pages**, or push another
+   commit to `main`.
+5. Open `https://<github-user>.github.io/NSS-App/` on the phone and install it:
+   - Android Chrome: menu → **Install app** / **Add to Home screen**.
+   - iPhone Safari: Share → **Add to Home Screen**.
+
+To reproduce the Pages build locally:
+
+```powershell
+$env:GITHUB_PAGES_BASE='/NSS-App/'
+npm run build
+npm run preview
+# open http://localhost:4173/NSS-App/
+```
+
+Without `GITHUB_PAGES_BASE`, local development and preview use the root path
+`http://localhost:4173/`.
+
+### Other installation options
+
+1. **Local/native wrapper** if strict local packaging is required. This needs
    approval and extra toolchain/SDK setup.
-3. **Localhost** for development only, not as the phone install strategy.
+2. **Localhost** for development only, not as the phone install strategy.
 
 An HTTP LAN URL or a `file://` copy is **not** a reliable install path. Do not
 assume either one works. See
 [`docs/DECISIONS.md`](docs/DECISIONS.md#adr-011---pwa-installation-and-hosting-are-unresolved).
 
-The M1 offline shell was verified with a production build on localhost using
-Playwright and installed Chrome. Real phone installation has **not** been
-verified because the phone OS/browser and install method are still unresolved.
+The production shell was verified on localhost and with the GitHub Pages base
+path using Playwright and installed Chrome. Real phone installation must still be
+checked on the officer's phone.
 
 ## Backup and restore
 
@@ -342,6 +372,7 @@ pwa.config.ts              # manifest + Workbox configuration
 vite.config.ts             # Vite + PWA plugin + version injection
 playwright.config.ts       # installed-Chrome browser journey
 eslint.config.js           # flat ESLint + typescript-eslint config
+.github/workflows/         # CI and GitHub Pages deployment
 public/                    # theme bootstrap, icons, favicon, robots
 scripts/
   generate-icons.mjs       # SVG -> PNG icon pipeline
@@ -372,9 +403,10 @@ docs/                      # product, domain, architecture, roadmap, ADRs
 
 ## Next milestone
 
-M8 is complete and released locally as `1.0.0`. The remaining release step is
-verifying the officer's install method on the actual phone, which still requires
-the officer's phone OS/browser and approval.
+M8 is complete and released locally as `1.0.0`. The remaining release step is to
+push `main`, enable GitHub Pages with the GitHub Actions source, install from
+`https://<github-user>.github.io/NSS-App/` and verify the installed app on the
+officer's phone.
 
 Versioning follows semantic versioning. M1 is `0.2.0`, M2 is `0.3.0`, M3 is
 `0.4.0`, M4 is `0.5.0`, M5 is `0.6.0`, M6 is `0.7.0`, M7 is `0.8.0`, and M8 is

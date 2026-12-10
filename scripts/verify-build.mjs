@@ -79,9 +79,11 @@ await check('index.html is emitted', async () => {
 
 await check('manifest is linked and installable', async () => {
   assert(manifest, 'manifest.webmanifest is missing');
+  const manifestLink = html.match(
+    /<link[^>]+rel="manifest"[^>]+href="([^"]+)"/,
+  )?.[1];
   assert(
-    /<link[^>]+rel="manifest"[^>]+href="\/manifest\.webmanifest"/.test(html) ||
-      /<link[^>]+href="\/manifest\.webmanifest"[^>]+rel="manifest"/.test(html),
+    manifestLink?.endsWith('manifest.webmanifest'),
     'index.html does not link the manifest',
   );
   assert(manifest.name && manifest.short_name, 'manifest name is missing');

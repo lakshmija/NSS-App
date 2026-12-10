@@ -205,9 +205,11 @@ verification is part of M8 and depends on the user's answer. M1 verified the
 production shell and offline reload on localhost with Playwright; that is not
 proof of a phone installation.
 
-**Status:** Open / blocked on user input. Localhost offline shell verified in M1;
-M8 hardening and backup/restore shipped, and real phone installation is the
-remaining release step.
+**Status:** Hosting method selected: GitHub Pages static hosting under the
+`/NSS-App/` base path. The deployment workflow, base-path manifest and
+service-worker fallback are implemented and verified locally. Nothing has been
+pushed or deployed from this workspace; on-device installation remains pending
+until the user pushes `main` and enables Pages.
 
 ---
 
