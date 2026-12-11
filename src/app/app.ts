@@ -41,14 +41,13 @@ import { renderFinance } from '../features/finance/finance-page';
 import {
   buildActivityRegisterExport,
   buildAnnualProgressExport,
-  buildCombinedReportExport,
   buildFinancialStatementExport,
   buildFundraiserExport,
   buildMeetingAttendanceExport,
   buildSessionAttendanceExport,
   buildStudentHoursExport,
   buildStudentRegisterExport,
-  type StudentReportExportOptions,
+  buildStudentReportExport,
 } from '../features/exports/export-documents';
 import {
   EXPORT_FORMAT_LABELS,
@@ -59,10 +58,7 @@ import { downloadExport } from '../features/exports/export-service';
 import { BackupController } from '../features/backup/backup-controller';
 import { renderMore } from '../features/more/more-page';
 import { ReportsController } from '../features/reports/reports-controller';
-import {
-  renderReports,
-  type ReportSection,
-} from '../features/reports/reports-page';
+import { renderReports } from '../features/reports/reports-page';
 import { StudentsController } from '../features/students/students-controller';
 import { renderStudents } from '../features/students/students-page';
 import { saveSettingsProfile } from '../features/settings/settings-actions';
@@ -186,6 +182,8 @@ export class NssApp extends HTMLElement {
     this.students = new StudentsController(
       this.actionPlanRepository,
       this.studentRepository,
+      this.activityRepository,
+      this.attendanceRepository,
       { onChange: () => this.renderRoute() },
     );
     this.attendance = new AttendanceController(
@@ -200,6 +198,7 @@ export class NssApp extends HTMLElement {
       this.activityRepository,
       this.studentRepository,
       this.attendanceRepository,
+      this.financeRepository,
       { onChange: () => this.renderRoute() },
     );
     this.finance = new FinanceController(
@@ -677,6 +676,7 @@ export class NssApp extends HTMLElement {
       void this.runExport(
         exportEl.dataset.export ?? '',
         exportEl.dataset.exportFormat,
+        exportEl.dataset.studentId,
       );
       return;
     }
@@ -731,9 +731,19 @@ export class NssApp extends HTMLElement {
       return;
     }
 
-    const reportsYear = target.closest<HTMLSelectElement>('#reports-year-select');
-    if (reportsYear) {
-      this.reports.selectYear(reportsYear.value);
+    const reportLanguage = target.closest<HTMLSelectElement>(
+      '[data-report-language]',
+    );
+    if (reportLanguage) {
+      this.reports.setLanguage(reportLanguage.value);
+      return;
+    }
+
+    const studentReportLanguage = target.closest<HTMLSelectElement>(
+      '[data-student-report-language]',
+    );
+    if (studentReportLanguage) {
+      this.students.setReportLanguage(studentReportLanguage.value);
       return;
     }
 
@@ -775,44 +785,6 @@ export class NssApp extends HTMLElement {
     );
     if (fundraiserActivity) {
       this.finance.selectFundraiserActivity(fundraiserActivity.value);
-      return;
-    }
-
-    const reportSection = target.closest<HTMLInputElement>(
-      '[data-report-section]',
-    );
-    if (reportSection) {
-      this.reports.setSection(
-        reportSection.dataset.reportSection as
-          | 'progress'
-          | 'sessions'
-          | 'students'
-          | 'sessionAttendance'
-          | 'meetings'
-          | 'funds'
-          | 'expenses',
-        reportSection.checked,
-      );
-      return;
-    }
-
-    const reportsFilter = target.closest<HTMLElement>('[data-reports-filter]');
-    const reportsFilterKey = reportsFilter?.dataset.reportsFilter;
-    if (
-      reportsFilterKey &&
-      (reportsFilter instanceof HTMLSelectElement ||
-        reportsFilter instanceof HTMLInputElement)
-    ) {
-      this.reports.setFilter(
-        reportsFilterKey as
-          | 'fromDate'
-          | 'toDate'
-          | 'activityType'
-          | 'mainActivityId'
-          | 'studentId'
-          | 'stream',
-        reportsFilter.value,
-      );
       return;
     }
 
@@ -933,89 +905,69 @@ export class NssApp extends HTMLElement {
     });
   };
 
-  private reportExportOptions(): StudentReportExportOptions {
-    const groupSelect = this.querySelector<HTMLSelectElement>(
-      '[data-report-export-group]',
-    );
-    const groupBy =
-      groupSelect?.value === 'batch' || groupSelect?.value === 'stream'
-        ? groupSelect.value
-        : 'none';
-    const checked = (name: string): boolean => {
-      const input = this.querySelector<HTMLInputElement>(
-        `[data-report-export-column="${name}"]`,
-      );
-      return input ? input.checked : true;
-    };
-    return {
-      groupBy,
-      includeBatch: checked('batch'),
-      includeActivityAttendance: checked('activityAttendance'),
-      includeMeetingAttendance: checked('meetingAttendance'),
-    };
-  }
-
-  private exportDocument(target: string): ExportDocument | null {
-    const context = { profile: this.profile, now: new Date().toISOString() };
+  private exportDocument(
+    target: string,
+    studentId?: string,
+  ): ExportDocument | null {
+    const base = { profile: this.profile, now: new Date().toISOString() };
+    const reportsView = () => this.reports.view();
     switch (target) {
       case 'annual-progress':
-        return buildAnnualProgressExport(this.actionPlan.view(), context);
+        return buildAnnualProgressExport(this.actionPlan.view(), base);
       case 'activity-register':
-        return buildActivityRegisterExport(this.actionPlan.activitiesView(), context);
-      case 'report-students':
-        return buildStudentHoursExport(
-          this.reports.view(),
-          context,
-          this.reportExportOptions(),
-        );
-      case 'report-sessions':
-        return buildSessionAttendanceExport(this.reports.view(), context);
-      case 'report-meetings':
-        return buildMeetingAttendanceExport(this.reports.view(), context);
-      case 'report-all':
-        return buildCombinedReportExport(
+        return buildActivityRegisterExport(this.actionPlan.activitiesView(), base);
+      case 'report-sessions': {
+        const view = reportsView();
+        return buildSessionAttendanceExport(view, { ...base, language: view.language });
+      }
+      case 'report-attendance': {
+        const view = reportsView();
+        return buildStudentHoursExport(view, { ...base, language: view.language });
+      }
+      case 'report-meetings': {
+        const view = reportsView();
+        return buildMeetingAttendanceExport(view, { ...base, language: view.language });
+      }
+      case 'report-finance': {
+        const view = reportsView();
+        return buildFinancialStatementExport(view, { ...base, language: view.language });
+      }
+      case 'student-report': {
+        const view = this.students.view();
+        if (!view.studentReport || view.studentReport.student.id !== studentId) {
+          return null;
+        }
+        return buildStudentReportExport(
           {
-            reports: this.reports.view(),
-            activities: this.actionPlan.activitiesView(),
-            plan: this.actionPlan.view(),
-            finance: this.finance.view(),
-            sections: this.reports.selectedSections(),
+            selectedYear: view.selectedYear,
+            studentReport: view.studentReport,
           },
-          context,
+          { ...base, language: view.reportLanguage },
         );
-      case 'section-progress':
-      case 'section-sessions':
-      case 'section-funds':
-      case 'section-expenses':
-        return buildCombinedReportExport(
-          {
-            reports: this.reports.view(),
-            activities: this.actionPlan.activitiesView(),
-            plan: this.actionPlan.view(),
-            finance: this.finance.view(),
-            sections: [target.slice('section-'.length) as ReportSection],
-          },
-          context,
-        );
+      }
       case 'student-register':
-        return buildStudentRegisterExport(this.students.view(), context);
+        return buildStudentRegisterExport(this.students.view(), base);
       case 'financial-statement':
-        return buildFinancialStatementExport(this.finance.view(), context);
+        return buildFinancialStatementExport(this.finance.view(), base);
       case 'fundraiser':
-        return buildFundraiserExport(this.finance.view(), context);
+        return buildFundraiserExport(this.finance.view(), base);
       default:
         return null;
     }
   }
 
-  private async runExport(target: string, format: string | undefined): Promise<void> {
+  private async runExport(
+    target: string,
+    format: string | undefined,
+    studentId?: string,
+  ): Promise<void> {
     if (this.exporting) return;
     if (!isExportFormat(format)) return;
 
-    const exportDocument = this.exportDocument(target);
+    const exportDocument = this.exportDocument(target, studentId);
     if (!exportDocument) {
       this.showSnackbar(
-        'There is nothing to export for the current academic year and filters.',
+        'There is nothing to export for the current academic year.',
       );
       return;
     }

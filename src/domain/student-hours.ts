@@ -462,6 +462,124 @@ export function buildMeetingAttendanceReport(
   return { rows, totals };
 }
 
+export interface StudentSessionReportRow {
+  session: ActivitySession;
+  activity: Activity;
+  status: AttendanceReportStatus;
+  /** Full session minutes when Present, otherwise zero. */
+  creditedMinutes: number;
+}
+
+export interface StudentMeetingReportRow {
+  meeting: Meeting;
+  status: AttendanceReportStatus;
+  /** Meeting minutes when Present and eligible for student hours, otherwise zero. */
+  creditedMinutes: number;
+}
+
+export interface StudentDetailReport {
+  student: Student;
+  enrollment: StudentEnrollment | null;
+  sessions: StudentSessionReportRow[];
+  meetings: StudentMeetingReportRow[];
+  totals: StudentHoursTotals;
+}
+
+/**
+ * One student's complete attendance-and-hours report for the source year
+ * (accessible from the Students screen). Every session and meeting in the
+ * year is listed with this student's mark — Present, Absent or Unmarked —
+ * so a blank month is visible instead of silently missing. Activity and
+ * meeting minutes stay separate totals; no combined figure is produced.
+ * Returns null when the student does not exist.
+ */
+export function buildStudentReport(
+  source: ReportSource,
+  studentId: string,
+): StudentDetailReport | null {
+  const student = source.students.find((item) => item.id === studentId) ?? null;
+  if (!student) return null;
+  const enrollment =
+    source.enrollments.find(
+      (item) =>
+        item.studentId === student.id &&
+        item.academicYearId === source.academicYearId,
+    ) ?? null;
+
+  const activities = activityMap(source);
+  const sessionStatus = new Map<string, AttendanceStatus>();
+  for (const attendance of source.attendance) {
+    if (attendance.studentId === student.id) {
+      sessionStatus.set(attendance.sessionId, attendance.status);
+    }
+  }
+  const meetingStatus = new Map<string, AttendanceStatus>();
+  for (const attendance of source.meetingAttendance) {
+    if (attendance.studentId === student.id) {
+      meetingStatus.set(attendance.meetingId, attendance.status);
+    }
+  }
+
+  const totals: StudentHoursTotals = {
+    activityMinutes: 0,
+    activityPresentCount: 0,
+    activityAbsentCount: 0,
+    meetingMinutes: 0,
+    meetingPresentCount: 0,
+    meetingAbsentCount: 0,
+  };
+
+  const sessions: StudentSessionReportRow[] = [];
+  for (const session of source.sessions) {
+    const activity = activities.get(session.activityId);
+    if (!activity) continue;
+    const status = sessionStatus.get(session.id) ?? 'unmarked';
+    const creditedMinutes =
+      status === 'present' ? Math.max(0, Math.round(session.minutes)) : 0;
+    sessions.push({ session, activity, status, creditedMinutes });
+    if (status === 'present') {
+      totals.activityMinutes += creditedMinutes;
+      totals.activityPresentCount += 1;
+    } else if (status === 'absent') {
+      totals.activityAbsentCount += 1;
+    }
+  }
+  sessions.sort((left, right) => {
+    if (left.session.date !== right.session.date) {
+      return left.session.date.localeCompare(right.session.date);
+    }
+    if (left.activity.sortOrder !== right.activity.sortOrder) {
+      return left.activity.sortOrder - right.activity.sortOrder;
+    }
+    return left.session.createdAt.localeCompare(right.session.createdAt);
+  });
+
+  const meetings: StudentMeetingReportRow[] = [];
+  for (const meeting of source.meetings) {
+    if (meeting.academicYearId !== source.academicYearId) continue;
+    const status = meetingStatus.get(meeting.id) ?? 'unmarked';
+    const creditedMinutes =
+      status === 'present' && meetingAwardsStudentMinutes(meeting)
+        ? Math.max(0, Math.round(meeting.durationMinutes ?? 0))
+        : 0;
+    meetings.push({ meeting, status, creditedMinutes });
+    if (status === 'present') {
+      totals.meetingMinutes += creditedMinutes;
+      totals.meetingPresentCount += 1;
+    } else if (status === 'absent') {
+      totals.meetingAbsentCount += 1;
+    }
+  }
+  meetings.sort((left, right) => {
+    if (left.meeting.date !== right.meeting.date) {
+      return left.meeting.date.localeCompare(right.meeting.date);
+    }
+    return left.meeting.title.localeCompare(right.meeting.title);
+  });
+
+  return { student, enrollment, sessions, meetings, totals };
+}
+
 export interface AppliedReportFilter {
   key:
     | 'year'

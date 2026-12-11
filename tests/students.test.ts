@@ -96,6 +96,47 @@ describe('student repository', () => {
     ).rejects.toMatchObject({ code: 'duplicate-enrollment' });
   });
 
+  it('saves identity and enrolment together through the single edit path', async () => {
+    const { year, students } = await fixture();
+    const created = await students.createStudentWithEnrollment(
+      studentInput(),
+      enrollmentInput(year.id, 'Plus One'),
+    );
+
+    const updated = await students.updateStudentWithEnrollment(
+      created.student.id,
+      studentInput({ name: 'Anita Renamed', phone: '9812345678' }),
+      created.enrollment.id,
+      { ...enrollmentInput(year.id, 'Plus One'), grade: '12', stream: 'Commerce' },
+    );
+    expect(updated.student.name).toBe('Anita Renamed');
+    expect(updated.enrollment?.grade).toBe('12');
+    expect(updated.enrollment?.stream).toBe('Commerce');
+
+    // Creating the year's enrolment for a student who has none yet.
+    const bare = await students.createStudent(
+      studentInput({ enrollmentNumber: 'NSS-009', name: 'Bare Student' }),
+    );
+    const enrolled = await students.updateStudentWithEnrollment(
+      bare.id,
+      studentInput({ enrollmentNumber: 'NSS-009', name: 'Bare Student' }),
+      null,
+      enrollmentInput(year.id, 'Plus Two'),
+    );
+    expect(enrolled.enrollment?.batchLabel).toBe('Plus Two');
+
+    // A duplicate enrollment number rejects the whole combined save.
+    await expect(
+      students.updateStudentWithEnrollment(
+        bare.id,
+        studentInput({ enrollmentNumber: 'nss-001', name: 'Bare Student' }),
+        enrolled.enrollment?.id ?? null,
+        enrollmentInput(year.id, 'Plus Two'),
+      ),
+    ).rejects.toMatchObject({ code: 'duplicate-enrollment' });
+    expect((await students.getStudent(bare.id)).enrollmentNumber).toBe('NSS-009');
+  });
+
   it('keeps grade and batch history per academic year without rewriting earlier years', async () => {
     const { db, plans, year, students } = await fixture();
     const created = await students.createStudentWithEnrollment(

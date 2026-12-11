@@ -17,6 +17,7 @@ import {
   buildMeetingAttendanceReport,
   buildSessionAttendanceReport,
   buildStudentHoursReport,
+  buildStudentReport,
   describeReportFilters,
   emptyReportFilters,
   meetingAwardsStudentMinutes,
@@ -501,6 +502,51 @@ describe('report filters', () => {
     expect(applied.find((filter) => filter.key === 'activityType')?.value).toBe(
       'Campus Activities',
     );
+  });
+});
+
+describe('one student report', () => {
+  it('lists every session with the student mark and credited hours', () => {
+    const report = buildStudentReport(source(), anita.id);
+    expect(report).not.toBeNull();
+    expect(report!.sessions).toHaveLength(5);
+    // Chronological, including the session she never marked.
+    expect(report!.sessions.map((row) => row.session.id)).toEqual([
+      's-induction',
+      's-main-bazaar',
+      's-ticket-1',
+      's-collection',
+      's-ticket-2',
+    ]);
+    const ticketOne = report!.sessions.find((row) => row.session.id === 's-ticket-1');
+    expect(ticketOne).toMatchObject({ status: 'present', creditedMinutes: 90 });
+    const ticketTwo = report!.sessions.find((row) => row.session.id === 's-ticket-2');
+    expect(ticketTwo).toMatchObject({ status: 'absent', creditedMinutes: 0 });
+    const induction = report!.sessions.find((row) => row.session.id === 's-induction');
+    expect(induction).toMatchObject({ status: 'unmarked', creditedMinutes: 0 });
+    expect(report!.totals).toMatchObject({
+      activityMinutes: 270,
+      activityPresentCount: 3,
+      activityAbsentCount: 1,
+    });
+  });
+
+  it('keeps meeting credit separate and matches the student-hours totals', () => {
+    const report = buildStudentReport(source(), anita.id)!;
+    expect(report.meetings).toHaveLength(3);
+    expect(report.totals).toMatchObject({
+      meetingMinutes: 150,
+      meetingPresentCount: 3,
+      meetingAbsentCount: 0,
+    });
+    const all = buildStudentHoursReport(source());
+    const anitaRow = all.rows.find((row) => row.student.id === anita.id);
+    expect(report.totals.activityMinutes).toBe(anitaRow?.activityMinutes);
+    expect(report.totals.meetingMinutes).toBe(anitaRow?.meetingMinutes);
+  });
+
+  it('returns null for an unknown student', () => {
+    expect(buildStudentReport(source(), 'missing')).toBeNull();
   });
 });
 

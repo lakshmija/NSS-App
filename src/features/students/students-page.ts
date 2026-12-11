@@ -13,8 +13,15 @@ import {
   type StudentImportPreview,
 } from '../../domain/student-import';
 import { formatDateOnly } from '../../shared/date';
+import { formatMinutesAsHours } from '../../shared/duration';
 import { escapeHtml } from '../../shared/html';
 import { icon } from '../../shared/icons';
+import type { StudentDetailReport } from '../../domain/student-hours';
+import {
+  REPORT_LANGUAGE_LABELS,
+  reportText,
+  type ReportLanguage,
+} from '../../shared/report-language';
 import { exportControls } from '../exports/export-controls';
 import type { PlanStatusMessage } from '../action-plan/action-plan-page';
 
@@ -35,8 +42,10 @@ export interface StudentsView {
   status: PlanStatusMessage | null;
   creatingStudent: boolean;
   editingStudentId: string | null;
-  editingEnrollmentId: string | null;
-  enrollingStudentId: string | null;
+  /** Student whose attendance-and-hours report is open, if any. */
+  reportStudentId: string | null;
+  studentReport: StudentDetailReport | null;
+  reportLanguage: ReportLanguage;
   completingBatchLabel: string | null;
   importOpen: boolean;
   importFileName: string;
@@ -206,15 +215,25 @@ function addStudentForm(view: StudentsView): string {
   `;
 }
 
-function editStudentForm(view: StudentsView, student: Student): string {
+/** The single Edit form for a student: identity plus this year's enrolment. */
+function editStudentForm(view: StudentsView, row: StudentRegisterRow): string {
+  const { student, enrollment } = row;
   return `
-    <form class="stack-form" data-students-form="edit-student" data-student-id="${student.id}" novalidate>
-      <h3 class="form-title">Edit student details</h3>
+    <form
+      class="stack-form"
+      data-students-form="edit-student"
+      data-student-id="${student.id}"
+      ${enrollment ? `data-enrollment-id="${enrollment.id}"` : ''}
+      novalidate
+    >
+      <h3 class="form-title">Edit student</h3>
       ${studentFields(view, student)}
+      <h4 class="form-subtitle">Enrolment for this year</h4>
+      ${enrollmentFields(view, enrollment, view.selectedYear)}
       <div class="form-actions">
         <md-filled-button type="submit" ${view.saving ? 'disabled' : ''}>
           ${icon('save', { slot: 'icon' })}
-          ${view.saving ? 'Saving…' : 'Save details'}
+          ${view.saving ? 'Saving…' : 'Save'}
         </md-filled-button>
         <md-text-button type="button" data-students-action="cancel-edit-student">Cancel</md-text-button>
       </div>
@@ -222,33 +241,120 @@ function editStudentForm(view: StudentsView, student: Student): string {
   `;
 }
 
-function enrollmentForm(
-  view: StudentsView,
-  enrollment: StudentEnrollment | null,
-  studentId: string,
+function studentReportStatus(
+  status: 'present' | 'absent' | 'unmarked',
+  language: ReportLanguage,
 ): string {
-  const editing = enrollment !== null;
+  return status === 'present'
+    ? reportText('present', language)
+    : status === 'absent'
+      ? reportText('absent', language)
+      : reportText('unmarked', language);
+}
+
+/** One student's attendance and hours for the selected year, opened from the card. */
+function studentReportPanel(view: StudentsView): string {
+  const report = view.studentReport;
+  if (!report) return '';
+  const lang = view.reportLanguage;
+  const languageOptions = (Object.keys(REPORT_LANGUAGE_LABELS) as ReportLanguage[])
+    .map(
+      (language) =>
+        `<option value="${language}" ${lang === language ? 'selected' : ''}>${escapeHtml(REPORT_LANGUAGE_LABELS[language])}</option>`,
+    )
+    .join('');
   return `
-    <form
-      class="stack-form"
-      data-students-form="${editing ? 'edit-enrollment' : 'add-enrollment'}"
-      data-student-id="${studentId}"
-      ${editing ? `data-enrollment-id="${enrollment.id}"` : ''}
-      novalidate
-    >
-      <h3 class="form-title">${editing ? 'Edit year-specific enrolment' : 'Enrol in this academic year'}</h3>
-      ${enrollmentFields(view, enrollment, view.selectedYear)}
-      <div class="form-actions">
-        <md-filled-button type="submit" ${view.saving ? 'disabled' : ''}>
-          ${icon('save', { slot: 'icon' })}
-          ${view.saving ? 'Saving…' : 'Save enrolment'}
-        </md-filled-button>
-        <md-text-button
-          type="button"
-          data-students-action="${editing ? 'cancel-edit-enrollment' : 'cancel-enroll-student'}"
-        >Cancel</md-text-button>
+    <section class="section" aria-label="${escapeHtml(reportText('studentReport', lang))}" data-testid="student-report-panel">
+      <div class="section__header">
+        <h4 class="section__title">${escapeHtml(reportText('studentReport', lang))} — ${escapeHtml(report.student.name)}</h4>
+        <md-text-button data-students-action="close-student-report">${escapeHtml(reportText('closeReport', lang))}</md-text-button>
       </div>
-    </form>
+      <div class="select-row">
+        <label class="field-label" for="student-report-language-${report.student.id}">${escapeHtml(reportText('language', lang))}</label>
+        <select class="select-field" id="student-report-language-${report.student.id}" data-testid="student-report-language" data-student-report-language>
+          ${languageOptions}
+        </select>
+      </div>
+      <div class="attendance-counts">
+        <span class="badge badge--active">${escapeHtml(reportText('activityHours', lang))}: ${formatMinutesAsHours(report.totals.activityMinutes)}</span>
+        <span class="badge badge--muted">${escapeHtml(reportText('activityPA', lang))}: ${report.totals.activityPresentCount} / ${report.totals.activityAbsentCount}</span>
+        <span class="badge badge--active">${escapeHtml(reportText('meetingHours', lang))}: ${formatMinutesAsHours(report.totals.meetingMinutes)}</span>
+        <span class="badge badge--muted">${escapeHtml(reportText('meetingPA', lang))}: ${report.totals.meetingPresentCount} / ${report.totals.meetingAbsentCount}</span>
+      </div>
+      <div class="form-actions export-actions">
+        <md-outlined-button type="button" data-export="student-report" data-export-format="xlsx" data-student-id="${report.student.id}" data-testid="student-report-export-excel">
+          ${icon('download', { slot: 'icon' })}
+          ${escapeHtml(reportText('exportExcel', lang))}
+        </md-outlined-button>
+        <md-outlined-button type="button" data-export="student-report" data-export-format="pdf" data-student-id="${report.student.id}">
+          ${escapeHtml(reportText('exportPdf', lang))}
+        </md-outlined-button>
+      </div>
+      ${
+        report.sessions.length === 0
+          ? `<div class="empty-inline">${escapeHtml(reportText('noSessions', lang))}</div>`
+          : `<div class="table-scroll">
+              <table class="data-table" data-testid="student-report-sessions">
+                <thead>
+                  <tr>
+                    <th scope="col">${escapeHtml(reportText('date', lang))}</th>
+                    <th scope="col">${escapeHtml(reportText('activity', lang))}</th>
+                    <th scope="col">${escapeHtml(reportText('session', lang))}</th>
+                    <th scope="col">${escapeHtml(reportText('description', lang))}</th>
+                    <th scope="col">${escapeHtml(reportText('hours', lang))}</th>
+                    <th scope="col">${escapeHtml(reportText('status', lang))}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${report.sessions
+                    .map(
+                      (row) => `
+                      <tr data-testid="student-report-session-row" data-session-id="${row.session.id}">
+                        <td>${formatDateOnly(row.session.date)}</td>
+                        <td>${escapeHtml(row.activity.name)}</td>
+                        <td>${escapeHtml(row.session.description)}</td>
+                        <td>${escapeHtml(row.activity.description)}</td>
+                        <td>${formatMinutesAsHours(row.creditedMinutes)}</td>
+                        <td>${escapeHtml(studentReportStatus(row.status, lang))}</td>
+                      </tr>`,
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+            </div>`
+      }
+      ${
+        report.meetings.length === 0
+          ? ''
+          : `<div class="table-scroll">
+              <table class="data-table" data-testid="student-report-meetings">
+                <thead>
+                  <tr>
+                    <th scope="col">${escapeHtml(reportText('date', lang))}</th>
+                    <th scope="col">${escapeHtml(reportText('meeting', lang))}</th>
+                    <th scope="col">${escapeHtml(reportText('description', lang))}</th>
+                    <th scope="col">${escapeHtml(reportText('hours', lang))}</th>
+                    <th scope="col">${escapeHtml(reportText('status', lang))}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${report.meetings
+                    .map(
+                      (row) => `
+                      <tr data-testid="student-report-meeting-row" data-meeting-id="${row.meeting.id}">
+                        <td>${formatDateOnly(row.meeting.date)}</td>
+                        <td>${escapeHtml(row.meeting.title)}</td>
+                        <td>${escapeHtml(row.meeting.description)}</td>
+                        <td>${formatMinutesAsHours(row.creditedMinutes)}</td>
+                        <td>${escapeHtml(studentReportStatus(row.status, lang))}</td>
+                      </tr>`,
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+            </div>`
+      }
+    </section>
   `;
 }
 
@@ -318,29 +424,19 @@ function studentCard(view: StudentsView, row: StudentRegisterRow): string {
           : ''
       }
       <div class="definition-card__actions">
-        <md-text-button data-students-action="start-edit-student" data-student-id="${student.id}">
-          Edit details
+        <md-text-button data-students-action="view-student-report" data-student-id="${student.id}">
+          ${escapeHtml(reportText('viewReport', view.reportLanguage))}
         </md-text-button>
         ${
           editable
-            ? enrollment
-              ? `<md-text-button data-students-action="start-edit-enrollment" data-student-id="${student.id}" data-enrollment-id="${enrollment.id}">
-                  Edit year enrolment
-                </md-text-button>`
-              : `<md-text-button data-students-action="start-enroll-student" data-student-id="${student.id}">
-                  Enrol in this year
-                </md-text-button>`
+            ? `<md-text-button data-students-action="start-edit-student" data-student-id="${student.id}">
+                Edit
+              </md-text-button>`
             : ''
         }
       </div>
-      ${view.editingStudentId === student.id ? editStudentForm(view, student) : ''}
-      ${
-        editable &&
-        (view.editingEnrollmentId === enrollment?.id ||
-          (view.enrollingStudentId === student.id && !enrollment))
-          ? enrollmentForm(view, enrollment, student.id)
-          : ''
-      }
+      ${view.editingStudentId === student.id ? editStudentForm(view, row) : ''}
+      ${view.reportStudentId === student.id ? studentReportPanel(view) : ''}
     </article>
   `;
 }

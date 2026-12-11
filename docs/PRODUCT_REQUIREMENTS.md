@@ -353,35 +353,56 @@ activity/session attendance register and the regular-meeting attendance register
 M6 adds the financial statement and the dedicated fundraiser report. M7 adds the
 locally generated PDF and Excel exports of every report, register and statement.
 
-### Filters
+### Simplified reports (current behaviour)
 
-Provide filters for academic year, date range, activity type, main event,
-student, stream and funding category where relevant. Filters must be explicit
-in the report output so a printed report cannot be mistaken for an unfiltered
-one.
+The Reports screen has four fixed reports — **Sessions**, **Attendance**,
+**Meetings** and **Finance** — plus a **per-student report** opened from a
+student's card on the Students screen. There are no report filters, year
+choices, section checkboxes or column/grouping options: every report always
+shows the complete record of the current (active) academic year, and finance
+exports rebuild the statement from the whole year's ledger even when the
+Finance screen is filtered.
 
-### Formatting
+- **Sessions report**: one row per recorded session with exactly Date,
+  Activity, Session (what happened in the session, i.e. the session
+  description), Description (the owning activity's description) and Hours.
+  Sessions are listed directly; the legacy subactivity/main-event breakdown
+  is not shown in reports.
+- **Attendance report**: every enrolled student's activity and meeting hours
+  with present/absent counts, from the same projections as the dashboard.
+- **Student report** (Students screen): one student's sessions and meetings
+  with Present/Absent/Unmarked marks and credited hours, exportable as
+  Excel/PDF for that student only.
+- **Finance report**: the complete current-year statement (totals by funding
+  category and itemized entries); the difference is net recorded flow, never
+  a bank balance.
+- A student card has a **single Edit button** covering identity and the
+  current year's enrolment together (saved in one transaction), alongside the
+  report button.
 
-- Let the officer customise relevant report columns and groupings without
-  compromising the meaning of totals.
-- Include configurable school name, NSS unit number, Programme Officer name and
-  academic year in report headers.
-- Provide signature and school-seal spaces in PDF reports.
-- Keep PDF page sizes, page breaks, table headers and totals readable on a phone
-  and on paper.
-- Excel outputs use meaningful sheet names, headings, dates, numeric values,
-  totals and filters/freeze panes where useful. Do not export screenshots or
-  unstructured images.
+### Language and Excel formatting
+
+- Reports and Excel support **English, Malayalam (മലയാളം), or both** via a
+  language choice on the Reports screen and student report. Excel column
+  headings follow the choice; PDF headings stay English because PDF rendering
+  uses jsPDF's built-in Helvetica font, which cannot encode Malayalam glyphs.
+- Excel worksheets contain **only the header row and data rows** (plus a
+  totals row where the projection provides one): no school/title headers,
+  generated/filter lines or notes. The file name carries the report and year.
+  Values stay numeric with real date cells; the header row is frozen.
+- PDF output keeps the configurable school name, NSS unit number, Programme
+  Officer name and academic year header, repeated table headers, totals and
+  signature/school-seal spaces.
 - Report totals must derive from the same tested domain calculation functions as
-  the dashboard.
-- No hard-coded report totals and no fake success states.
+  the dashboard. No hard-coded report totals and no fake success states.
 
 ### Acceptance criteria
 
-- Dashboard and every report produce identical totals for the same filters.
-- PDF output includes the selected header fields, filters and signature/seal
-  space.
-- Excel output contains numeric values and meaningful sheet/column headings.
+- Dashboard and every report produce identical totals for the complete
+  current year.
+- PDF output includes the header fields and signature/seal space.
+- Excel output contains only headers and numeric/date data, in the chosen
+  language, with no title or notes rows.
 - Export failure is shown to the user; a download is not reported as successful
   before the file is produced.
 
