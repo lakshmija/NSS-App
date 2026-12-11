@@ -3,65 +3,61 @@ import type {
 } from '../../data/action-plan-repository';
 import type { ActivityRepository } from '../../data/activity-repository';
 import type { AttendanceRepository } from '../../data/attendance-repository';
+import type { FinanceRepository } from '../../data/finance-repository';
 import type { StudentRepository } from '../../data/student-repository';
-import {
-  ACTIVITY_TYPES,
-  type AcademicYear,
-  type ActionPlan,
-  type ActivityType,
-} from '../../domain/action-plan';
+import type { AcademicYear, ActionPlan } from '../../domain/action-plan';
 import type { Activity, ActivitySession } from '../../domain/activity';
 import type {
   ActivityAttendance,
   Meeting,
   MeetingAttendance,
 } from '../../domain/attendance';
+import {
+  buildFinancialStatement,
+  emptyFinancialFilters,
+  type ExpenseCategory,
+  type FinancialTransaction,
+} from '../../domain/finance';
 import type { Student, StudentEnrollment } from '../../domain/student';
 import {
+  DEFAULT_REPORT_LANGUAGE,
+  isReportLanguage,
+  type ReportLanguage,
+} from '../../shared/report-language';
+import {
   buildMeetingAttendanceReport,
-  buildReportRoster,
   buildSessionAttendanceReport,
   buildStudentHoursReport,
-  describeReportFilters,
   emptyReportFilters,
-  type AppliedReportFilter,
-  type ReportFilters,
   type ReportSource,
-  type RosterEntry,
-  type StudentHoursReport,
 } from '../../domain/student-hours';
-import type {
-  ReportSection,
-  ReportsTab,
-  ReportsView,
-} from './reports-page';
-import { DEFAULT_REPORT_SECTIONS } from './reports-page';
+import type { ReportsTab, ReportsView } from './reports-page';
 
 interface ReportsControllerCallbacks {
   onChange: () => void;
 }
-
-export type ReportFilterKey =
-  | 'fromDate'
-  | 'toDate'
-  | 'activityType'
-  | 'mainActivityId'
-  | 'studentId'
-  | 'stream';
 
 function errorMessage(error: unknown): string {
   if (error instanceof Error && error.message) return error.message;
   return 'Reports could not be read from this device. IndexedDB may be unavailable.';
 }
 
-function isActivityType(value: string): value is ActivityType {
-  return (ACTIVITY_TYPES as readonly string[]).includes(value);
-}
+const EMPTY_STUDENT_REPORT = {
+  rows: [],
+  totals: {
+    activityMinutes: 0,
+    activityPresentCount: 0,
+    activityAbsentCount: 0,
+    meetingMinutes: 0,
+    meetingPresentCount: 0,
+    meetingAbsentCount: 0,
+  },
+};
 
 /**
- * Owns the Reports screen. All totals come from the shared pure projections in
- * `src/domain/student-hours`; this controller only loads records and holds the
- * explicit filters.
+ * Owns the Reports screen. There are no filters or options: every report is
+ * the complete record of the current (active) academic year, in the chosen
+ * language. All totals come from the shared pure projections.
  */
 export class ReportsController {
   private years: AcademicYear[] = [];
@@ -73,11 +69,11 @@ export class ReportsController {
   private attendance: ActivityAttendance[] = [];
   private meetings: Meeting[] = [];
   private meetingAttendance: MeetingAttendance[] = [];
+  private expenseCategories: ExpenseCategory[] = [];
+  private transactions: FinancialTransaction[] = [];
 
-  private selectedYearId: string | null = null;
-  private filters: ReportFilters = emptyReportFilters();
-  private tab: ReportsTab = 'students';
-  private sections: ReportSection[] = [...DEFAULT_REPORT_SECTIONS];
+  private tab: ReportsTab = 'sessions';
+  private language: ReportLanguage = DEFAULT_REPORT_LANGUAGE;
 
   private loading = false;
   private loadError: string | null = null;
@@ -87,6 +83,7 @@ export class ReportsController {
     private readonly activityRepository: ActivityRepository,
     private readonly studentRepository: StudentRepository,
     private readonly attendanceRepository: AttendanceRepository,
+    private readonly financeRepository: FinanceRepository,
     private readonly callbacks: ReportsControllerCallbacks,
   ) {}
 
@@ -104,45 +101,31 @@ export class ReportsController {
     }
   }
 
+  /** The current academic year is the active one; reports never offer another. */
+  private get currentYear(): AcademicYear | null {
+    return this.years.find((year) => year.status === 'active') ?? null;
+  }
+
   view(): ReportsView {
-    const selectedYear = this.selectedYear;
-    const plan = selectedYear
-      ? this.plans.find((item) => item.academicYearId === selectedYear.id) ?? null
-      : null;
-    const filterErrors = this.validateFilters();
+    const selectedYear = this.currentYear;
+    const base: ReportsView = {
+      selectedYear,
+      language: this.language,
+      tab: this.tab,
+      studentReport: EMPTY_STUDENT_REPORT,
+      sessionReport: { rows: [], totals: { present: 0, absent: 0, unmarked: 0 } },
+      meetingReport: { rows: [], totals: { present: 0, absent: 0, unmarked: 0 } },
+      activities: [],
+      expenseCategories: this.expenseCategories,
+      transactions: [],
+      statement: null,
+      loading: this.loading,
+      loadError: this.loadError,
+    };
+    if (!selectedYear) return base;
 
-    if (!selectedYear) {
-      const empty = {
-        rows: [],
-        totals: {
-          activityMinutes: 0,
-          activityPresentCount: 0,
-          activityAbsentCount: 0,
-          meetingMinutes: 0,
-          meetingPresentCount: 0,
-          meetingAbsentCount: 0,
-        },
-      } satisfies StudentHoursReport;
-      return {
-        years: this.years,
-        selectedYear: null,
-        plan: null,
-        filters: this.filters,
-        filterErrors,
-        appliedFilters: [],
-        mainActivities: [],
-        roster: [],
-        streams: [],
-        tab: this.tab,
-        sections: this.sections,
-        studentReport: empty,
-        sessionReport: { rows: [], totals: { present: 0, absent: 0, unmarked: 0 } },
-        meetingReport: { rows: [], totals: { present: 0, absent: 0, unmarked: 0 } },
-        loading: this.loading,
-        loadError: this.loadError,
-      };
-    }
-
+    const plan =
+      this.plans.find((item) => item.academicYearId === selectedYear.id) ?? null;
     const yearActivities = plan
       ? this.activities.filter((activity) => activity.actionPlanId === plan.id)
       : [];
@@ -155,25 +138,10 @@ export class ReportsController {
     const yearEnrollments = this.enrollments.filter(
       (enrollment) => enrollment.academicYearId === selectedYear.id,
     );
-    const mainActivities = yearActivities
-      .filter((activity) => activity.parentActivityId === null)
-      .slice()
-      .sort((left, right) => left.sortOrder - right.sortOrder);
+    const yearTransactions = this.transactions.filter(
+      (transaction) => transaction.academicYearId === selectedYear.id,
+    );
 
-    const roster = buildReportRoster({
-      actionPlanId: plan?.id ?? null,
-      academicYearId: selectedYear.id,
-      activities: yearActivities,
-      sessions: yearSessions,
-      attendance: this.attendance,
-      meetings: yearMeetings,
-      meetingAttendance: this.meetingAttendance,
-      students: this.students,
-      enrollments: yearEnrollments,
-      filters: emptyReportFilters(),
-    });
-
-    const normalized = this.normalizedFilters(mainActivities, roster);
     const source: ReportSource = {
       actionPlanId: plan?.id ?? null,
       academicYearId: selectedYear.id,
@@ -184,77 +152,32 @@ export class ReportsController {
       meetingAttendance: this.meetingAttendance,
       students: this.students,
       enrollments: yearEnrollments,
-      filters: normalized,
+      filters: emptyReportFilters(),
     };
 
-    const mainActivity = normalized.mainActivityId
-      ? mainActivities.find(
-          (activity) => activity.id === normalized.mainActivityId,
-        ) ?? null
-      : null;
-    const student = normalized.studentId
-      ? this.students.find((item) => item.id === normalized.studentId) ?? null
-      : null;
-
-    const appliedFilters: AppliedReportFilter[] = describeReportFilters({
-      yearLabel: selectedYear.label,
-      filters: normalized,
-      mainActivityName: mainActivity?.name ?? null,
-      studentName: student?.name ?? null,
-    });
-
     return {
-      years: this.years,
-      selectedYear,
-      plan,
-      filters: normalized,
-      filterErrors,
-      appliedFilters,
-      mainActivities,
-      roster,
-      streams: Array.from(
-        new Set(
-          yearEnrollments
-            .map((enrollment) => enrollment.stream.trim())
-            .filter((stream) => stream.length > 0),
-        ),
-      ).sort((left, right) => left.localeCompare(right)),
-      tab: this.tab,
-      sections: this.sections,
+      ...base,
+      activities: yearActivities,
+      transactions: yearTransactions,
+      statement: buildFinancialStatement({
+        transactions: yearTransactions,
+        activities: yearActivities,
+        filters: emptyFinancialFilters(),
+      }),
       studentReport: buildStudentHoursReport(source),
       sessionReport: buildSessionAttendanceReport(source),
       meetingReport: buildMeetingAttendanceReport(source),
-      loading: this.loading,
-      loadError: this.loadError,
     };
   }
 
-  selectYear(yearId: string): void {
-    if (!this.years.some((year) => year.id === yearId)) return;
-    this.selectedYearId = yearId;
-    this.filters = emptyReportFilters();
+  setLanguage(language: string): void {
+    if (!isReportLanguage(language)) return;
+    this.language = language;
     this.emit();
   }
 
-  setFilter(key: ReportFilterKey, value: string): void {
-    const trimmed = value.trim();
-    if (key === 'activityType') {
-      this.filters = {
-        ...this.filters,
-        activityType: trimmed && isActivityType(trimmed) ? trimmed : null,
-      };
-    } else {
-      this.filters = {
-        ...this.filters,
-        [key]: trimmed || null,
-      };
-    }
-    this.emit();
-  }
-
-  clearFilters(): void {
-    this.filters = emptyReportFilters();
-    this.emit();
+  languageValue(): ReportLanguage {
+    return this.language;
   }
 
   selectTab(tab: ReportsTab): void {
@@ -262,81 +185,26 @@ export class ReportsController {
     this.emit();
   }
 
-  setSection(section: ReportSection, included: boolean): void {
-    if (included) {
-      if (!this.sections.includes(section)) {
-        this.sections = [...this.sections, section];
-      }
-    } else {
-      this.sections = this.sections.filter((item) => item !== section);
-    }
-    this.emit();
-  }
-
-  selectedSections(): readonly ReportSection[] {
-    return this.sections;
-  }
-
   handleAction(action: string): void {
     switch (action) {
-      case 'tab-students':
-        this.selectTab('students');
-        return;
       case 'tab-sessions':
         this.selectTab('sessions');
+        return;
+      case 'tab-attendance':
+        this.selectTab('attendance');
         return;
       case 'tab-meetings':
         this.selectTab('meetings');
         return;
-      case 'clear-filters':
-        this.clearFilters();
+      case 'tab-finance':
+        this.selectTab('finance');
         return;
       default:
         return;
     }
   }
 
-  private get selectedYear(): AcademicYear | null {
-    return this.years.find((year) => year.id === this.selectedYearId) ?? null;
-  }
-
-  private validateFilters(): Record<string, string> {
-    const errors: Record<string, string> = {};
-    if (
-      this.filters.fromDate &&
-      this.filters.toDate &&
-      this.filters.fromDate > this.filters.toDate
-    ) {
-      errors.toDate = 'The end date must be on or after the start date.';
-    }
-    return errors;
-  }
-
-  /**
-   * Drop filters that no longer resolve in the selected year so the report never
-   * silently applies a stale unseen constraint.
-   */
-  private normalizedFilters(
-    mainActivities: readonly Activity[],
-    roster: readonly RosterEntry[],
-  ): ReportFilters {
-    const filters = { ...this.filters };
-    if (
-      filters.mainActivityId &&
-      !mainActivities.some((activity) => activity.id === filters.mainActivityId)
-    ) {
-      filters.mainActivityId = null;
-    }
-    if (
-      filters.studentId &&
-      !roster.some((entry) => entry.student.id === filters.studentId)
-    ) {
-      filters.studentId = null;
-    }
-    return filters;
-  }
-
-  private async refresh(preferredYearId?: string): Promise<void> {
+  private async refresh(): Promise<void> {
     const [
       years,
       plans,
@@ -347,6 +215,8 @@ export class ReportsController {
       attendance,
       meetings,
       meetingAttendance,
+      expenseCategories,
+      transactions,
     ] = await Promise.all([
       this.planRepository.listAcademicYears(),
       this.planRepository.listActionPlans(),
@@ -357,6 +227,8 @@ export class ReportsController {
       this.attendanceRepository.listActivityAttendance(),
       this.attendanceRepository.listMeetings(),
       this.attendanceRepository.listMeetingAttendance(),
+      this.financeRepository.listExpenseCategories(),
+      this.financeRepository.listTransactions(),
     ]);
 
     this.years = years;
@@ -368,19 +240,8 @@ export class ReportsController {
     this.attendance = attendance;
     this.meetings = meetings;
     this.meetingAttendance = meetingAttendance;
-
-    const preferred =
-      preferredYearId && years.some((year) => year.id === preferredYearId)
-        ? preferredYearId
-        : null;
-    const current =
-      this.selectedYearId &&
-      years.some((year) => year.id === this.selectedYearId)
-        ? this.selectedYearId
-        : null;
-    const active = years.find((year) => year.status === 'active');
-    this.selectedYearId =
-      preferred ?? current ?? active?.id ?? years[0]?.id ?? null;
+    this.expenseCategories = expenseCategories;
+    this.transactions = transactions;
   }
 
   private emit(): void {

@@ -264,6 +264,12 @@ test('shell loads, action plans persist and the app reopens offline', async ({
   );
   await expect(page.getByTestId('student-card')).toContainText('NSS-001');
   await expect(page.getByTestId('student-card')).toContainText('Plus One');
+  // One Edit button per student, plus the per-student report from this menu.
+  const studentCard = page.getByTestId('student-card');
+  await expect(studentCard.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(1);
+  await studentCard.getByRole('button', { name: /report/i }).first().click();
+  await expect(page.getByTestId('student-report-panel')).toContainText('Anita Example');
+  await expect(page.getByTestId('student-report-panel')).toContainText('Cleared the canal bank');
 
   // The same enrollment number with different casing is rejected, never merged.
   await page.getByTestId('start-add-student').click();
@@ -342,15 +348,14 @@ test('shell loads, action plans persist and the app reopens offline', async ({
   await nav.getByRole('button', { name: 'More' }).click();
   await page.locator('.link-list__item[data-route="reports"]').click();
   await expect(page.getByTestId('reports-page')).toBeVisible();
+  await expect(page.getByTestId('reports-current-year')).toContainText('2027-28');
+  await page.getByTestId('reports-tab-attendance').click();
   const reportRow = page
     .getByTestId('student-report-row')
     .filter({ hasText: 'Anita Example' });
   await expect(reportRow.getByTestId('student-activity-hours')).toHaveText('2 h');
   // No meeting duration award was ticked, so meeting hours stay zero.
   await expect(reportRow.getByTestId('student-meeting-hours')).toHaveText('0 h');
-  await expect(page.getByTestId('applied-filters')).toContainText(
-    'Academic year: 2027-28',
-  );
   await page.getByTestId('reports-tab-sessions').click();
   await expect(page.getByTestId('session-report-row')).toContainText(
     'Health Camp',

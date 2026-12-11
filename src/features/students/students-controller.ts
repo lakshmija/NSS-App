@@ -15,7 +15,7 @@ import {
   enrollmentInputSchema,
   studentInputSchema,
 } from '../../data/schemas';
-import type { AcademicYear } from '../../domain/action-plan';
+import type { AcademicYear, ActionPlan } from '../../domain/action-plan';
 import {
   compareStudents,
   type EnrollmentInput,
@@ -35,6 +35,24 @@ import {
 } from '../../domain/student-import';
 import { downloadTextFile } from '../../shared/download';
 import { readFormField } from '../../shared/form';
+import type { ActivityRepository } from '../../data/activity-repository';
+import type { AttendanceRepository } from '../../data/attendance-repository';
+import type { Activity, ActivitySession } from '../../domain/activity';
+import type {
+  ActivityAttendance,
+  Meeting,
+  MeetingAttendance,
+} from '../../domain/attendance';
+import {
+  buildStudentReport,
+  emptyReportFilters,
+  type StudentDetailReport,
+} from '../../domain/student-hours';
+import {
+  DEFAULT_REPORT_LANGUAGE,
+  isReportLanguage,
+  type ReportLanguage,
+} from '../../shared/report-language';
 import type { PlanStatusMessage } from '../action-plan/action-plan-page';
 import type {
   StudentRegisterRow,
@@ -77,8 +95,14 @@ function nullableDate(value: string): string | null {
  */
 export class StudentsController {
   private years: AcademicYear[] = [];
+  private plans: ActionPlan[] = [];
   private students: Student[] = [];
   private enrollments: StudentEnrollment[] = [];
+  private activities: Activity[] = [];
+  private sessions: ActivitySession[] = [];
+  private attendance: ActivityAttendance[] = [];
+  private meetings: Meeting[] = [];
+  private meetingAttendance: MeetingAttendance[] = [];
   private selectedYearId: string | null = null;
 
   private loading = false;
@@ -89,8 +113,8 @@ export class StudentsController {
 
   private creatingStudent = false;
   private editingStudentId: string | null = null;
-  private editingEnrollmentId: string | null = null;
-  private enrollingStudentId: string | null = null;
+  private reportStudentId: string | null = null;
+  private reportLanguage: ReportLanguage = DEFAULT_REPORT_LANGUAGE;
   private completingBatchLabel: string | null = null;
 
   private importOpen = false;
@@ -104,6 +128,8 @@ export class StudentsController {
   constructor(
     private readonly planRepository: ActionPlanRepository,
     private readonly repository: StudentRepository,
+    private readonly activityRepository: ActivityRepository,
+    private readonly attendanceRepository: AttendanceRepository,
     private readonly callbacks: StudentsControllerCallbacks,
   ) {}
 
@@ -160,8 +186,9 @@ export class StudentsController {
       status: this.status,
       creatingStudent: this.creatingStudent,
       editingStudentId: this.editingStudentId,
-      editingEnrollmentId: this.editingEnrollmentId,
-      enrollingStudentId: this.enrollingStudentId,
+      reportStudentId: this.reportStudentId,
+      studentReport: this.buildOpenStudentReport(selectedYear),
+      reportLanguage: this.reportLanguage,
       completingBatchLabel: this.completingBatchLabel,
       importOpen: this.importOpen,
       importFileName: this.importFileName,
@@ -180,16 +207,58 @@ export class StudentsController {
     this.emit();
   }
 
+  setReportLanguage(language: string): void {
+    if (!isReportLanguage(language)) return;
+    this.reportLanguage = language;
+    this.emit();
+  }
+
+  /** The open per-student report for the selected year, if a card has one open. */
+  private buildOpenStudentReport(
+    selectedYear: AcademicYear | null,
+  ): StudentDetailReport | null {
+    if (!selectedYear || !this.reportStudentId) return null;
+    const plan =
+      this.plans.find((item) => item.academicYearId === selectedYear.id) ?? null;
+    const planId = plan?.id ?? null;
+    const yearActivities = plan
+      ? this.activities.filter((activity) => activity.actionPlanId === plan.id)
+      : [];
+    const yearActivityIds = new Set(
+      yearActivities.map((activity) => activity.id),
+    );
+    return buildStudentReport(
+      {
+        actionPlanId: planId,
+        academicYearId: selectedYear.id,
+        activities: yearActivities,
+        sessions: this.sessions.filter((session) =>
+          yearActivityIds.has(session.activityId),
+        ),
+        attendance: this.attendance,
+        meetings: this.meetings.filter(
+          (meeting) => meeting.academicYearId === selectedYear.id,
+        ),
+        meetingAttendance: this.meetingAttendance,
+        students: this.students,
+        enrollments: this.enrollments.filter(
+          (enrollment) => enrollment.academicYearId === selectedYear.id,
+        ),
+        filters: emptyReportFilters(),
+      },
+      this.reportStudentId,
+    );
+  }
+
   handleAction(action: string, dataset: DOMStringMap): void {
     const studentId = dataset.studentId ?? null;
-    const enrollmentId = dataset.enrollmentId ?? null;
     const batchLabel = dataset.batchLabel ?? null;
 
     switch (action) {
       case 'start-add-student':
         this.creatingStudent = true;
         this.editingStudentId = null;
-        this.editingEnrollmentId = null;
+        this.reportStudentId = null;
         this.clearMessages();
         break;
       case 'cancel-add-student':
@@ -199,28 +268,22 @@ export class StudentsController {
       case 'start-edit-student':
         this.editingStudentId = studentId;
         this.creatingStudent = false;
+        this.reportStudentId = null;
+        this.clearMessages();
+        break;
+      case 'view-student-report':
+        this.reportStudentId =
+          this.reportStudentId === studentId ? null : studentId;
+        this.editingStudentId = null;
+        this.creatingStudent = false;
+        this.clearMessages();
+        break;
+      case 'close-student-report':
+        this.reportStudentId = null;
         this.clearMessages();
         break;
       case 'cancel-edit-student':
         this.editingStudentId = null;
-        this.clearMessages();
-        break;
-      case 'start-edit-enrollment':
-        this.editingEnrollmentId = enrollmentId;
-        this.enrollingStudentId = null;
-        this.clearMessages();
-        break;
-      case 'cancel-edit-enrollment':
-        this.editingEnrollmentId = null;
-        this.clearMessages();
-        break;
-      case 'start-enroll-student':
-        this.enrollingStudentId = studentId;
-        this.editingEnrollmentId = null;
-        this.clearMessages();
-        break;
-      case 'cancel-enroll-student':
-        this.enrollingStudentId = null;
         this.clearMessages();
         break;
       case 'start-complete-batch':
@@ -278,12 +341,6 @@ export class StudentsController {
       case 'edit-student':
         await this.updateStudent(form);
         return;
-      case 'edit-enrollment':
-        await this.updateEnrollment(form);
-        return;
-      case 'add-enrollment':
-        await this.addEnrollment(form);
-        return;
       case 'import-preview':
         await this.previewImport(form);
         return;
@@ -335,14 +392,36 @@ export class StudentsController {
   }
 
   private async refresh(preferredYearId?: string): Promise<void> {
-    const [years, students, enrollments] = await Promise.all([
+    const [
+      years,
+      plans,
+      students,
+      enrollments,
+      activities,
+      sessions,
+      attendance,
+      meetings,
+      meetingAttendance,
+    ] = await Promise.all([
       this.planRepository.listAcademicYears(),
+      this.planRepository.listActionPlans(),
       this.repository.listStudents(),
       this.repository.listEnrollments(),
+      this.activityRepository.listActivities(),
+      this.activityRepository.listSessions(),
+      this.attendanceRepository.listActivityAttendance(),
+      this.attendanceRepository.listMeetings(),
+      this.attendanceRepository.listMeetingAttendance(),
     ]);
     this.years = years;
+    this.plans = plans;
     this.students = students;
     this.enrollments = enrollments;
+    this.activities = activities;
+    this.sessions = sessions;
+    this.attendance = attendance;
+    this.meetings = meetings;
+    this.meetingAttendance = meetingAttendance;
 
     const preferred =
       preferredYearId &&
@@ -450,84 +529,43 @@ export class StudentsController {
   }
 
   private async updateStudent(form: HTMLFormElement): Promise<void> {
+    const year = this.selectedYear;
     const studentId = form.dataset.studentId ?? '';
+    if (!year) {
+      this.status = {
+        tone: 'error',
+        message: 'Choose an academic year first.',
+      };
+      this.emit();
+      return;
+    }
+    if (year.status !== 'active') {
+      this.status = {
+        tone: 'error',
+        message: 'Archived years are read-only. Reopen the year for correction first.',
+      };
+      this.emit();
+      return;
+    }
     const student = this.readStudentInput(form);
     if (!student) return;
+    const enrollment = this.readEnrollmentInput(form, year.id);
+    if (!enrollment) return;
+    const enrollmentId = form.dataset.enrollmentId ?? null;
 
     this.beginSave();
     this.emit();
     try {
-      await this.repository.updateStudent(studentId, student);
+      await this.repository.updateStudentWithEnrollment(
+        studentId,
+        student,
+        enrollmentId,
+        enrollment,
+      );
       this.editingStudentId = null;
       this.fieldErrors = {};
-      await this.refresh();
-      this.status = { tone: 'success', message: 'Student details saved.' };
-    } catch (error) {
-      this.status = { tone: 'error', message: errorMessage(error) };
-    } finally {
-      this.saving = false;
-      this.emit();
-    }
-  }
-
-  private async addEnrollment(form: HTMLFormElement): Promise<void> {
-    const year = this.selectedYear;
-    const studentId = form.dataset.studentId ?? '';
-    if (!year) {
-      this.status = {
-        tone: 'error',
-        message: 'Choose an academic year first.',
-      };
-      this.emit();
-      return;
-    }
-    const enrollment = this.readEnrollmentInput(form, year.id);
-    if (!enrollment) return;
-
-    this.beginSave();
-    this.emit();
-    try {
-      await this.repository.createEnrollment(studentId, enrollment);
-      this.enrollingStudentId = null;
-      this.fieldErrors = {};
       await this.refresh(year.id);
-      this.status = {
-        tone: 'success',
-        message: `Student enrolled in ${year.label}.`,
-      };
-    } catch (error) {
-      this.status = { tone: 'error', message: errorMessage(error) };
-    } finally {
-      this.saving = false;
-      this.emit();
-    }
-  }
-
-  private async updateEnrollment(form: HTMLFormElement): Promise<void> {
-    const year = this.selectedYear;
-    const enrollmentId = form.dataset.enrollmentId ?? '';
-    if (!year) {
-      this.status = {
-        tone: 'error',
-        message: 'Choose an academic year first.',
-      };
-      this.emit();
-      return;
-    }
-    const enrollment = this.readEnrollmentInput(form, year.id);
-    if (!enrollment) return;
-
-    this.beginSave();
-    this.emit();
-    try {
-      await this.repository.updateEnrollment(enrollmentId, enrollment);
-      this.editingEnrollmentId = null;
-      this.fieldErrors = {};
-      await this.refresh(year.id);
-      this.status = {
-        tone: 'success',
-        message: 'Year-specific enrolment saved.',
-      };
+      this.status = { tone: 'success', message: 'Student saved.' };
     } catch (error) {
       this.status = { tone: 'error', message: errorMessage(error) };
     } finally {
@@ -685,8 +723,7 @@ export class StudentsController {
     this.clearMessages();
     this.creatingStudent = false;
     this.editingStudentId = null;
-    this.editingEnrollmentId = null;
-    this.enrollingStudentId = null;
+    this.reportStudentId = null;
     this.completingBatchLabel = null;
     this.resetImport();
   }

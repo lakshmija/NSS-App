@@ -20,7 +20,7 @@ import {
   buildMeetingAttendanceReport,
   buildSessionAttendanceReport,
   buildStudentHoursReport,
-  describeReportFilters,
+  buildStudentReport,
   emptyReportFilters,
   type ReportSource,
 } from '../src/domain/student-hours';
@@ -35,15 +35,16 @@ import type { StudentsView } from '../src/features/students/students-page';
 import {
   buildActivityRegisterExport,
   buildAnnualProgressExport,
-  buildCombinedReportExport,
   buildFinancialStatementExport,
   buildFundraiserExport,
   buildMeetingAttendanceExport,
   buildSessionAttendanceExport,
   buildStudentHoursExport,
   buildStudentRegisterExport,
+  buildStudentReportExport,
 } from '../src/features/exports/export-documents';
 import {
+  columnLabel,
   exportFileName,
   formatExportDate,
   formatExportValue,
@@ -352,35 +353,20 @@ const meetingReport = buildMeetingAttendanceReport(source);
 
 function reportsView(): ReportsView {
   return {
-    years: [year],
     selectedYear: year,
-    plan,
-    filters: emptyReportFilters(),
-    filterErrors: {},
-    appliedFilters: describeReportFilters({
-      yearLabel: year.label,
-      filters: emptyReportFilters(),
-      mainActivityName: null,
-      studentName: null,
-    }),
-    mainActivities: [main],
-    roster: [
-      { student: studentA, enrollment: enrollmentA },
-      { student: studentB, enrollment: enrollmentB },
-    ],
-    streams: ['Commerce', 'Science'],
-    tab: 'students',
-    sections: [
-      'progress',
-      'sessions',
-      'students',
-      'sessionAttendance',
-      'funds',
-      'expenses',
-    ],
+    language: 'en',
+    tab: 'attendance',
     studentReport,
     sessionReport,
     meetingReport,
+    activities: [main, sub],
+    expenseCategories: [expenseCategory],
+    transactions,
+    statement: buildFinancialStatement({
+      transactions,
+      activities: [main, sub],
+      filters: emptyFinancialFilters(),
+    }),
     loading: false,
     loadError: null,
   };
@@ -458,8 +444,9 @@ function studentsView(): StudentsView {
     status: null,
     creatingStudent: false,
     editingStudentId: null,
-    editingEnrollmentId: null,
-    enrollingStudentId: null,
+    reportStudentId: null,
+    studentReport: null,
+    reportLanguage: 'en',
     completingBatchLabel: null,
     importOpen: false,
     importFileName: '',
@@ -564,9 +551,15 @@ describe('activity register export', () => {
     const document = buildActivityRegisterExport(activitiesView(), context);
     expect(document).not.toBeNull();
     assertBaseHeader(document!);
-    const sessions = table(document!, 'Dated sessions');
+    const sessions = table(document!, 'Sessions');
     expect(sessions.rows).toHaveLength(2);
-    expect(sessions.totals?.cells.minutes).toBe(180);
+    expect(sessions.columns.map((column) => column.key)).toEqual([
+      'date',
+      'activity',
+      'session',
+      'description',
+      'hours',
+    ]);
     expect(sessions.totals?.cells.hours).toBe(3);
     const activities = table(document!, 'Activities and subactivities');
     expect(activities.rows.map((row) => row.cells.level)).toEqual([
@@ -583,82 +576,113 @@ function activityNames(document: ExportDocument): string[] {
   );
 }
 
-describe('student-wise activity export', () => {
-  it('matches the on-screen student totals', () => {
+describe('student-wise attendance export', () => {
+  it('matches the on-screen student totals with fixed columns', () => {
     const document = buildStudentHoursExport(reportsView(), context);
     expect(document).not.toBeNull();
-    const summary = table(document!, 'Per-student hours and attendance');
-    expect(summary.totals?.cells.activityMinutes).toBe(
-      studentReport.totals.activityMinutes,
-    );
-    expect(summary.totals?.cells.meetingMinutes).toBe(
-      studentReport.totals.meetingMinutes,
-    );
+    const summary = table(document!, 'Attendance and hours by student');
+    expect(summary.columns.map((column) => column.key)).toEqual([
+      'name',
+      'enrollment',
+      'batch',
+      'grade',
+      'stream',
+      'activityHours',
+      'activityPresent',
+      'activityAbsent',
+      'meetingHours',
+      'meetingPresent',
+      'meetingAbsent',
+    ]);
     expect(summary.totals?.cells.activityHours).toBe(
       minutesToHoursValue(studentReport.totals.activityMinutes),
     );
+    expect(summary.totals?.cells.meetingHours).toBe(
+      minutesToHoursValue(studentReport.totals.meetingMinutes),
+    );
+    expect(summary.totals?.cells.activityPresent).toBe(
+      studentReport.totals.activityPresentCount,
+    );
     expect(summary.rows).toHaveLength(2);
+    expect(document!.sheets).toHaveLength(1);
   });
 
-  it('keeps totals identical when columns are hidden and rows grouped', () => {
-    const all = buildStudentHoursExport(reportsView(), context)!;
-    const fewer = buildStudentHoursExport(reportsView(), context, {
-      includeBatch: false,
-      includeActivityAttendance: false,
-      includeMeetingAttendance: false,
-      groupBy: 'batch',
+  it('carries Malayalam Excel headings when Malayalam is requested', () => {
+    const malayalam = buildStudentHoursExport(reportsView(), {
+      ...context,
+      language: 'ml',
     })!;
-    const allSummary = table(all, 'Per-student hours and attendance');
-    const fewerSummary = table(fewer, 'Per-student hours and attendance');
-    expect(fewerSummary.columns.map((column) => column.key)).not.toContain('batch');
-    expect(fewerSummary.columns.map((column) => column.key)).not.toContain(
-      'activityPresent',
+    const summary = table(malayalam, 'Attendance and hours by student');
+    expect(malayalam.language).toBe('ml');
+    expect(columnLabel(summary.columns[5]!, 'ml')).toBe('പ്രവർത്തന മണിക്കൂർ');
+    expect(columnLabel(summary.columns[0]!, 'both')).toBe('Student / വിദ്യാർത്ഥി');
+    // PDF headings stay English regardless of the Excel language.
+    expect(summary.columns[5]!.label).toBe('Activity hours');
+    // The workbook's first row is the Malayalam header row, with no other text rows.
+    const sheets = buildWorkbookSheets(malayalam);
+    const headerValues = (sheets[0]?.data[0] ?? []).map(
+      (cell) => (cell as { value?: unknown } | null)?.value,
     );
-    expect(fewerSummary.totals?.cells.activityMinutes).toBe(
-      allSummary.totals?.cells.activityMinutes,
-    );
-    expect(fewerSummary.totals?.cells.meetingMinutes).toBe(
-      allSummary.totals?.cells.meetingMinutes,
-    );
-    expect(fewerSummary.totals?.cells.activityPresent).toBe(
-      allSummary.totals?.cells.activityPresent,
-    );
-    expect(fewerSummary.rows.map((row) => row.cells.batch)).toEqual([
-      'Plus One',
-      'Plus Two',
-    ]);
+    expect(headerValues[0]).toBe('വിദ്യാർത്ഥി');
+    expect(headerValues[5]).toBe('പ്രവർത്തന മണിക്കൂർ');
+    expect(JSON.stringify(sheets)).not.toContain('Government Higher Secondary School');
   });
 });
 
-describe('attendance register exports', () => {
-  it('reconciles session counts and student marks', () => {
+describe('sessions and meetings exports', () => {
+  it('sessions report has exactly Date, Activity, Session, Description, Hours', () => {
     const document = buildSessionAttendanceExport(reportsView(), context)!;
+    expect(document.sheets).toHaveLength(1);
     const summary = table(document, 'Sessions');
-    expect(summary.totals?.cells.present).toBe(sessionReport.totals.present);
-    expect(summary.totals?.cells.absent).toBe(sessionReport.totals.absent);
-    expect(summary.totals?.cells.unmarked).toBe(sessionReport.totals.unmarked);
-    // Both the root session (60, unmarked) and the subactivity session (120)
-    // appear; present/absent totals still reconcile with the projection.
-    expect(summary.totals?.cells.minutes).toBe(180);
-    expect(summary.totals?.cells.unmarked).toBe(2);
-    const marks = table(document, 'Student marks');
-    expect(marks.rows).toHaveLength(4);
-    expect(marks.rows.map((row) => row.cells.status)).toEqual([
-      'Unmarked',
-      'Unmarked',
-      'Present',
-      'Absent',
+    expect(summary.columns.map((column) => column.key)).toEqual([
+      'date',
+      'activity',
+      'session',
+      'description',
+      'hours',
     ]);
+    expect(summary.rows).toHaveLength(2);
+    expect(summary.rows.map((row) => row.cells.activity)).toEqual([
+      'Community Outreach',
+      'Village Cleanup',
+    ]);
+    expect(summary.totals?.cells.hours).toBe(3);
+    expect(JSON.stringify(document)).not.toContain('Subactivity');
+    expect(JSON.stringify(document)).not.toContain('Main event');
   });
 
-  it('reconciles meeting counts and keeps attendance separate', () => {
+  it('meetings report keeps counts with the meeting hours', () => {
     const document = buildMeetingAttendanceExport(reportsView(), context)!;
     const summary = table(document, 'Meetings');
+    expect(summary.columns.map((column) => column.key)).toEqual([
+      'date',
+      'meeting',
+      'description',
+      'hours',
+      'present',
+      'absent',
+      'unmarked',
+    ]);
     expect(summary.totals?.cells.present).toBe(meetingReport.totals.present);
-    expect(summary.totals?.cells.absent).toBe(meetingReport.totals.absent);
-    expect(summary.totals?.cells.unmarked).toBe(meetingReport.totals.unmarked);
-    expect(summary.totals?.cells.durationMinutes).toBe(60);
-    expect(JSON.stringify(document)).toContain('separate from activity attendance');
+    expect(summary.totals?.cells.hours).toBe(1);
+  });
+
+  it('one student report lists their sessions and meetings with credited hours', () => {
+    const detail = buildStudentReport(source, studentA.id)!;
+    const document = buildStudentReportExport(
+      { selectedYear: year, studentReport: detail },
+      context,
+    )!;
+    const sessions = table(document, 'Sessions');
+    expect(sessions.rows.map((row) => row.cells.status)).toEqual([
+      'Unmarked',
+      'Present',
+    ]);
+    expect(sessions.rows.map((row) => row.cells.hours)).toEqual([0, 2]);
+    expect(sessions.totals?.cells.hours).toBe(2);
+    const meetings = table(document, 'Meetings');
+    expect(meetings.rows.map((row) => row.cells.hours)).toEqual([1]);
+    expect(meetings.totals?.cells.hours).toBe(1);
   });
 });
 
@@ -704,6 +728,18 @@ describe('financial statement export', () => {
 
   it('includes correction state and entry totals', () => {
     const entries = table(document, 'Itemized entries');
+    expect(entries.columns.map((column) => column.key)).toEqual([
+      'date',
+      'direction',
+      'activity',
+      'funding',
+      'expense',
+      'description',
+      'amount',
+      'reference',
+      'paymentMode',
+      'state',
+    ]);
     expect(entries.rows).toHaveLength(2);
     expect(entries.totals?.cells.amount).toBe(512_345);
     expect(entries.rows.map((row) => row.cells.state)).toEqual(['Posted', 'Posted']);
@@ -765,11 +801,15 @@ describe('spreadsheet worksheet generation', () => {
         expect(sheet.sheet).toBeTruthy();
         expect(String(sheet.sheet).length).toBeLessThanOrEqual(31);
         expect(String(sheet.sheet)).not.toMatch(/[[\]:*?/\\]/);
-        expect(sheet.stickyRowsCount).toBeGreaterThan(0);
+        expect(sheet.stickyRowsCount).toBe(1);
       }
       const text = JSON.stringify(sheets);
-      expect(text).toContain(document.schoolName);
-      expect(text).toContain('Filters');
+      // Excel contains only data and headers: no school header or filter text.
+      expect(text).not.toContain(document.schoolName);
+      expect(text).not.toContain('Filters:');
+      // Row 1 is the header row: its first cell is the first column label.
+      const firstCell = sheets[0]?.data[0]?.[0] as { value?: unknown } | null;
+      expect(firstCell?.value).toBe(document.sheets[0]?.tables[0]?.columns[0]?.label);
     }
   });
 
@@ -793,7 +833,7 @@ describe('spreadsheet worksheet generation', () => {
   it('produces a deterministic, filesystem-safe file name', () => {
     const document = buildStudentHoursExport(reportsView(), context)!;
     expect(exportFileName(document, 'pdf')).toBe(
-      'nss-student-activity-2026-27-2026-12-09.pdf',
+      'nss-student-attendance-2026-27-2026-12-09.pdf',
     );
     expect(exportFileName(document, 'xlsx')).toMatch(/\.xlsx$/);
   });
@@ -834,81 +874,22 @@ describe('binary renderers', () => {
   });
 });
 
-describe('combined report workbook', () => {
-  const document = buildCombinedReportExport(
-    {
-      reports: reportsView(),
-      activities: activitiesView(),
-      plan: actionPlanView(),
-      finance: financeView(),
-      sections: [
-        'progress',
-        'sessions',
-        'students',
-        'sessionAttendance',
-        'funds',
-        'expenses',
-      ],
-    },
-    context,
-  )!;
-
-  it('starts with a formatted overview front sheet showing progress', () => {
-    expect(document).not.toBeNull();
-    expect(document.sheets[0]?.name).toBe('Overview');
-    const progressTable = table(document, 'Action plan progress by type');
-    expect(progressTable.rows.map((row) => row.cells.type)).toContain(
-      'Orientation',
-    );
-  });
-
-  it('places funds and expenses sheets after the sessions register', () => {
-    const names = document.sheets.map((sheet) => sheet.name);
-    const registerIndex = names.findIndex((name) =>
-      name.startsWith('Activity register'),
-    );
-    const fundsIndex = names.indexOf('Funds');
-    const expensesIndex = names.indexOf('Expenses');
-    expect(registerIndex).toBeGreaterThan(-1);
-    expect(fundsIndex).toBeGreaterThan(registerIndex);
-    expect(expensesIndex).toBeGreaterThan(fundsIndex);
-  });
-
-  it('includes a month-wise finance sheet with reconciling totals', () => {
-    const monthTable = table(document, 'Month-wise totals');
-    expect(monthTable.rows.map((row) => row.cells.month)).toEqual([
-      '2026-09',
-    ]);
-    expect(monthTable.totals?.cells.incoming).toBe(500_000);
-    expect(monthTable.totals?.cells.outgoing).toBe(12_345);
-    expect(monthTable.totals?.cells.net).toBe(500_000 - 12_345);
-  });
-
-  it('includes per-student hours by activity type', () => {
-    const byType = table(document, 'Per-student hours by activity type');
-    const anita = byType.rows.find((row) => row.cells.name === 'Anita Example');
-    expect(anita?.cells.communityHours).toBe(2);
-    expect(anita?.cells.communityPresent).toBe(1);
-    expect(byType.totals?.cells.communityHours).toBe(2);
-  });
-
-  it('carries session descriptions in the dated sessions table', () => {
+describe('activity register sessions detail', () => {
+  it('carries session descriptions in the Session column', () => {
     const describedSession: ActivitySession = {
       ...subSession,
       description: 'Cleared the canal bank',
     };
     const view = activitiesView();
-    const documentWithDescription = buildActivityRegisterExport(
+    const document = buildActivityRegisterExport(
       { ...view, sessions: [mainSession, describedSession] },
       context,
     )!;
-    const sessions = table(documentWithDescription, 'Dated sessions');
-    expect(sessions.columns.map((column) => column.key)).toContain(
-      'description',
+    const sessions = table(document, 'Sessions');
+    expect(sessions.columns.map((column) => column.key)).toContain('session');
+    expect(sessions.rows.map((row) => row.cells.session)).toContain(
+      'Cleared the canal bank',
     );
-    expect(
-      sessions.rows.map((row) => row.cells.description),
-    ).toContain('Cleared the canal bank');
   });
 
   it('keeps an orphan activity whose parent is missing in the register', () => {
@@ -919,10 +900,10 @@ describe('combined report workbook', () => {
       name: 'Orphaned Cleanup',
     };
     const view = activitiesView();
-    const documentWithOrphan = buildActivityRegisterExport(
+    const document = buildActivityRegisterExport(
       { ...view, activities: [main, orphan] },
       context,
     )!;
-    expect(activityNames(documentWithOrphan)).toContain('Orphaned Cleanup');
+    expect(activityNames(document)).toContain('Orphaned Cleanup');
   });
 });

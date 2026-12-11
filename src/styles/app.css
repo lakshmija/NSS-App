@@ -289,8 +289,15 @@ nss-app {
   flex-direction: column;
   gap: 24px;
   padding-top: 8px;
+  min-width: 0;
   animation: page-in var(--md-sys-motion-duration-medium2)
     var(--md-sys-motion-easing-decelerate);
+}
+
+/* Flex items must be allowed to shrink below their content width, or a wide
+   table or long bilingual label expands the whole layout viewport. */
+.page > * {
+  min-width: 0;
 }
 
 @keyframes page-in {
@@ -306,6 +313,7 @@ nss-app {
 
 .page-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
@@ -333,6 +341,7 @@ nss-app {
 
 .section__header {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
@@ -1919,12 +1928,13 @@ nss-app {
   display: flex;
   gap: 4px;
   padding: 4px;
+  overflow-x: auto;
   border-radius: var(--md-sys-shape-corner-full);
   background: var(--md-sys-color-surface-container-low);
 }
 
 .tab-button {
-  flex: 1;
+  flex: 1 0 auto;
   padding: 10px 12px;
   border: 0;
   border-radius: var(--md-sys-shape-corner-full);

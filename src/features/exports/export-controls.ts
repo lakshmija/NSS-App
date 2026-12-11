@@ -27,36 +27,3 @@ export function exportControls(options: ExportControlOptions): string {
   `;
 }
 
-/**
- * Student-report export options. Column choices never alter the totals row, and
- * grouping only reorders rows, so both stay faithful to the on-screen report.
- */
-export function reportExportOptions(): string {
-  return `
-    <div class="export-options" data-testid="report-export-options">
-      <div class="select-row">
-        <label class="field-label" for="report-export-group">Group exported students by</label>
-        <select class="select-field" id="report-export-group" data-report-export-group>
-          <option value="none" selected>Student name</option>
-          <option value="batch">Batch</option>
-          <option value="stream">Stream</option>
-        </select>
-      </div>
-      <fieldset class="export-fieldset">
-        <legend class="field-label">Columns</legend>
-        <label class="export-check">
-          <input type="checkbox" data-report-export-column="batch" checked />
-          <span>Batch, grade and stream</span>
-        </label>
-        <label class="export-check">
-          <input type="checkbox" data-report-export-column="activityAttendance" checked />
-          <span>Activity present/absent counts</span>
-        </label>
-        <label class="export-check">
-          <input type="checkbox" data-report-export-column="meetingAttendance" checked />
-          <span>Meeting present/absent counts</span>
-        </label>
-      </fieldset>
-    </div>
-  `;
-}

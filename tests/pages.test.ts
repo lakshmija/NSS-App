@@ -16,6 +16,7 @@ import {
   buildMeetingAttendanceReport,
   buildSessionAttendanceReport,
   buildStudentHoursReport,
+  buildStudentReport,
   emptyReportFilters,
   type ReportSource,
 } from '../src/domain/student-hours';
@@ -854,8 +855,9 @@ describe('students page', () => {
     status: null,
     creatingStudent: false,
     editingStudentId: null,
-    editingEnrollmentId: null,
-    enrollingStudentId: null,
+    reportStudentId: null,
+    studentReport: null,
+    reportLanguage: 'both',
     completingBatchLabel: null,
     importOpen: false,
     importFileName: '',
@@ -884,6 +886,47 @@ describe('students page', () => {
     expect(html).toContain('Plus One');
     expect(html).toContain('Grade 11');
     expect(html).toContain('data-students-action="start-complete-batch"');
+  });
+
+  it('offers exactly one Edit button and a student report per card', () => {
+    const html = renderStudents({
+      ...baseView,
+      rows: [{ student, enrollment }],
+      enrollments: [enrollment],
+    });
+    expect(html.match(/data-students-action="start-edit-student"/g)).toHaveLength(1);
+    expect(html).toContain('>\n                Edit\n              </md-text-button>');
+    expect(html).not.toContain('start-edit-enrollment');
+    expect(html).not.toContain('start-enroll-student');
+    expect(html).not.toContain('Edit details');
+    expect(html).toContain('data-students-action="view-student-report"');
+    expect(html).toContain('റിപ്പോർട്ട് കാണുക');
+  });
+
+  it('shows a particular student report with session attendance and hours', () => {
+    const reportSource: ReportSource = {
+      actionPlanId: plan.id,
+      academicYearId: year.id,
+      activities: [],
+      sessions: [],
+      attendance: [],
+      meetings: [],
+      meetingAttendance: [],
+      students: [student],
+      enrollments: [enrollment],
+      filters: emptyReportFilters(),
+    };
+    const html = renderStudents({
+      ...baseView,
+      rows: [{ student, enrollment }],
+      enrollments: [enrollment],
+      reportStudentId: student.id,
+      studentReport: buildStudentReport(reportSource, student.id),
+    });
+    expect(html).toContain('data-testid="student-report-panel"');
+    expect(html).toContain('വിദ്യാർത്ഥി റിപ്പോർട്ട്');
+    expect(html).toContain('Anita Example');
+    expect(html).toContain('data-export="student-report"');
   });
 
   it('makes archived years read-only for enrolment writes', () => {
@@ -1098,79 +1141,89 @@ describe('reports page', () => {
     filters: emptyReportFilters(),
   };
   const baseView: ReportsView = {
-    years: [year],
     selectedYear: year,
-    plan,
-    filters: emptyReportFilters(),
-    filterErrors: {},
-    appliedFilters: [
-      { key: 'year', label: 'Academic year', value: year.label },
-    ],
-    mainActivities: [main],
-    roster: [{ student: reportStudent, enrollment: reportEnrollment }],
-    streams: ['Science'],
-    tab: 'students',
-    sections: [
-      'progress',
-      'sessions',
-      'students',
-      'sessionAttendance',
-      'funds',
-      'expenses',
-    ],
+    language: 'both',
+    tab: 'attendance',
     studentReport: buildStudentHoursReport(source),
     sessionReport: buildSessionAttendanceReport(source),
     meetingReport: buildMeetingAttendanceReport(source),
+    activities: [main, sub],
+    expenseCategories: [],
+    transactions: [],
+    statement: {
+      rows: [],
+      totals: {
+        incomingPaise: 500_000,
+        outgoingPaise: 12_345,
+        netFlowPaise: 487_655,
+        entryCount: 0,
+      },
+      byCategory: [],
+    },
     loading: false,
     loadError: null,
   };
 
-  it('renders student activity and meeting hours as separate measures', () => {
+  it('renders attendance and hours per student with Malayalam headings and no filters', () => {
     const html = renderReports(baseView);
     expect(html).toContain('data-testid="reports-page"');
-    expect(html).toContain('Student-wise activity report');
     expect(html).toContain('Anita Example');
     expect(html).toContain('data-testid="student-activity-hours"');
     expect(html).toContain('2 h');
     expect(html).toContain('1 h');
-    expect(html).toContain('Academic year: 2026-27');
-    expect(html).toContain('data-reports-filter="activityType"');
+    expect(html).toContain('Current academic year / നിലവിലെ അധ്യയന വർഷം: 2026-27');
+    expect(html).toContain('പ്രവർത്തന മണിക്കൂർ');
+    expect(html).toContain('data-testid="report-language"');
+    expect(html).not.toContain('data-reports-filter');
+    expect(html).not.toContain('reports-year-select');
+    expect(html).not.toContain('data-report-section');
+    expect(html).not.toContain('report-export-options');
   });
 
-  it('renders session and meeting registers with their own attendance', () => {
-    const sessionHtml = renderReports({
-      ...baseView,
-      tab: 'sessions',
-    });
-    expect(sessionHtml).toContain('Activity/session attendance');
-    expect(sessionHtml).toContain('Village Cleanup');
-    expect(sessionHtml).toContain('Main event: Community Outreach');
-    expect(sessionHtml).toContain('Student marks');
-
-    const meetingHtml = renderReports({
-      ...baseView,
-      tab: 'meetings',
-    });
-    expect(meetingHtml).toContain('Meeting-wise attendance');
-    expect(meetingHtml).toContain('Monthly NSS meeting');
-    expect(meetingHtml).toContain('Student hours');
-    expect(meetingHtml).toContain('Plan hours');
+  it('renders the sessions report with exactly the five session columns', () => {
+    const html = renderReports({ ...baseView, tab: 'sessions' });
+    expect(html).toContain('data-testid="session-report-table"');
+    expect(html).toContain('Date / തീയതി');
+    expect(html).toContain('Activity / പ്രവർത്തനം');
+    expect(html).toContain('Session / സെഷൻ');
+    expect(html).toContain('Description / വിവരണം');
+    expect(html).toContain('Hours / മണിക്കൂർ');
+    expect(html).toContain('Village Cleanup');
+    expect(html).toContain('2 h');
+    expect(html).not.toContain('Main event');
+    expect(html).not.toContain('Student marks');
+    expect(html).not.toContain('Subactivity');
   });
 
-  it('shows filter errors and honest empty states without fake rows', () => {
+  it('renders meetings in a simple table', () => {
+    const html = renderReports({ ...baseView, tab: 'meetings' });
+    expect(html).toContain('data-testid="meeting-report-table"');
+    expect(html).toContain('Monthly NSS meeting');
+    expect(html).toContain('Meeting / യോഗം');
+  });
+
+  it('renders the complete-year finance report', () => {
+    const html = renderReports({ ...baseView, tab: 'finance' });
+    expect(html).toContain('data-testid="finance-report-totals"');
+    expect(html).toContain('₹5,000.00');
+    expect(html).toContain('വരവ്');
+    expect(html).toContain('No transactions recorded this year');
+  });
+
+  it('shows honest empty states without fake rows', () => {
     const html = renderReports({
       ...baseView,
-      filterErrors: { toDate: 'The end date must be on or after the start date.' },
-      appliedFilters: [],
-      tab: 'students',
-      studentReport: { rows: [], totals: { ...baseView.studentReport.totals, activityMinutes: 0 } },
+      tab: 'attendance',
+      studentReport: { rows: [], totals: baseView.studentReport.totals },
       sessionReport: { rows: [], totals: { present: 0, absent: 0, unmarked: 0 } },
       meetingReport: { rows: [], totals: { present: 0, absent: 0, unmarked: 0 } },
     });
-    expect(html).toContain('The end date must be on or after the start date.');
-    expect(html).toContain('No enrolled students match these filters');
-    expect(html).toContain('No report filters are applied.');
+    expect(html).toContain('No students enrolled this year');
     expect(html).not.toContain('demo student');
+
+    const noYear = renderReports({ ...baseView, selectedYear: null });
+    expect(noYear).toContain('data-testid="reports-no-year"');
+    expect(noYear).toContain('No current academic year is active');
   });
 });
 

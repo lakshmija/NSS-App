@@ -66,6 +66,18 @@ export interface StudentRepository {
     enrollment: EnrollmentInput,
   ): Promise<{ student: Student; enrollment: StudentEnrollment }>;
   updateStudent(id: string, input: StudentInput): Promise<Student>;
+  /**
+   * Save identity and (optionally) the enrolment for one academic year in one
+   * transaction, backing the single Edit action on a student card. Pass an
+   * `enrollmentId` to update that enrolment, or `null` with an input to create
+   * the year's enrolment; pass no enrolment input to leave enrolment untouched.
+   */
+  updateStudentWithEnrollment(
+    id: string,
+    studentInput: StudentInput,
+    enrollmentId: string | null,
+    enrollmentInput: EnrollmentInput | null,
+  ): Promise<{ student: Student; enrollment: StudentEnrollment | null }>;
   createEnrollment(
     studentId: string,
     input: EnrollmentInput,
@@ -353,6 +365,82 @@ export function createStudentRepository(
         throw error;
       }
       return updated;
+    },
+
+    async updateStudentWithEnrollment(
+      id: string,
+      studentInput: StudentInput,
+      enrollmentId: string | null,
+      enrollmentInput: EnrollmentInput | null,
+    ): Promise<{ student: Student; enrollment: StudentEnrollment | null }> {
+      const existing = await readStudent(id);
+      const fields = parseStudentInput(studentInput);
+      const normalized = normalizeEnrollmentNumber(fields.enrollmentNumber);
+      await assertEnrollmentNumberFree(normalized, id);
+      const updatedStudent: Student = {
+        ...existing,
+        ...fields,
+        normalizedEnrollmentNumber: normalized,
+        updatedAt: now(),
+      };
+
+      let enrollmentFields: EnrollmentInput | null = null;
+      let existingEnrollment: StudentEnrollment | null = null;
+      if (enrollmentInput !== null) {
+        enrollmentFields = parseEnrollmentInput(enrollmentInput);
+        await assertEditableYear(enrollmentFields.academicYearId);
+        if (enrollmentId !== null) {
+          existingEnrollment = await readEnrollment(enrollmentId);
+          if (
+            existingEnrollment.studentId !== id ||
+            existingEnrollment.academicYearId !== enrollmentFields.academicYearId
+          ) {
+            throw new StudentRepositoryError(
+              'invalid-input',
+              'That enrolment does not belong to this student and year. Nothing was changed.',
+            );
+          }
+        } else {
+          await assertEnrollmentSlotFree(id, enrollmentFields.academicYearId);
+        }
+      }
+
+      try {
+        return await db.transaction(
+          'rw',
+          db.students,
+          db.studentEnrollments,
+          async () => {
+            await db.students.put(updatedStudent);
+            let savedEnrollment: StudentEnrollment | null = existingEnrollment;
+            if (enrollmentFields !== null) {
+              savedEnrollment =
+                existingEnrollment !== null
+                  ? {
+                      ...existingEnrollment,
+                      ...enrollmentFields,
+                      studentId: existingEnrollment.studentId,
+                      updatedAt: now(),
+                    }
+                  : makeEnrollment(id, enrollmentFields);
+              if (existingEnrollment !== null) {
+                await db.studentEnrollments.put(savedEnrollment);
+              } else {
+                await db.studentEnrollments.add(savedEnrollment);
+              }
+            }
+            return { student: updatedStudent, enrollment: savedEnrollment };
+          },
+        );
+      } catch (error) {
+        if (isConstraintError(error)) {
+          throw new StudentRepositoryError(
+            'duplicate-enrollment',
+            'That enrollment number or student enrolment is already in use. Nothing was changed.',
+          );
+        }
+        throw error;
+      }
     },
 
     async createEnrollment(

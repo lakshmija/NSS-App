@@ -198,7 +198,9 @@ export class FinanceController {
       activeExpenseCategories: this.expenseCategories.filter(
         (category) => category.active,
       ),
-      transactions: statement.rows.map((row) => row.transaction),
+      // The whole year's ledger, unfiltered: exports always report the
+      // complete current year even when the screen shows a filtered subset.
+      transactions: yearTransactions,
       filters: normalized,
       appliedFilters,
       statement,

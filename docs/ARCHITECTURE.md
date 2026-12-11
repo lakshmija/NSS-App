@@ -305,20 +305,22 @@ deploy, host, publish or configure any external service without approval.
   `ReportsView`, `StudentsView` and `FinanceView`; they never re-add hours or
   money. `export-pdf.ts` and `export-xlsx.ts` only render that model.
 - Report headers include configurable school name, NSS unit number, Programme
-  Officer name, academic year, generation date and applied filters. PDFs include
+  Officer name, academic year and generation date. PDFs include
   signature and school-seal spaces.
 - PDF layout repeats table column headers on every page, switches to landscape
   when a table is wide, keeps numeric cells right aligned and repeats the
   document header when a new table starts a page.
-- Excel workbooks use meaningful sheet names, headings, real numeric and date
-  cells, totals rows, column widths, sticky header rows and no gridlines. No
-  screenshot or image-based cell is exported.
-- Student-report exports allow grouping by batch or stream and optional column
-  groups. Grouping only reorders rows and hidden columns only change layout; the
-  totals row always comes from the unfiltered-per-column projection.
+- Excel workbooks contain only a header row plus data rows (and a totals row
+  where provided) — no title, filter or notes rows. They use meaningful sheet
+  names, real numeric and date cells, column widths, a sticky header row and
+  no gridlines. No screenshot or image-based cell is exported.
+- Reports have no filters or export options: every report and export is the
+  complete current (active) academic year. Report columns carry an English
+  label plus an optional Malayalam label (`labelMl`); Excel renders the chosen
+  language (`src/shared/report-language.ts`), PDF always renders English.
 - PDF text is ASCII-safe (`Rs` for money, `DD MMM YYYY` dates) because jsPDF's
   built-in Helvetica cannot encode `₹` or non-Latin glyphs. Excel preserves full
-  Unicode text and numeric values.
+  Unicode text and numeric values, including Malayalam headings.
 - Generation and download failures are returned to the shell and shown in a
   snackbar; a failed export never reports success.
 - Do not add an export library that loads code, fonts or templates from a CDN.

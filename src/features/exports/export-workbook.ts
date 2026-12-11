@@ -13,6 +13,7 @@ import type {
   Sheet,
 } from 'write-excel-file/browser';
 import {
+  columnLabel,
   formatExportValue,
   paiseToRupeesValue,
   sanitizeSheetName,
@@ -25,7 +26,6 @@ import {
 const HEADER_FILL = '#1f365a';
 const HEADER_TEXT = '#ffffff';
 const TOTALS_FILL = '#e8eef7';
-const NOTE_TEXT = '#4a4a4a';
 const BORDER = '#9aa7ba';
 
 function columnWidth(column: ExportColumn): number {
@@ -104,36 +104,20 @@ function rowValues(
   return columns.map((column) => toCell(row[column.key] ?? null, column));
 }
 
-function headingRow(
-  value: string,
-  columnCount: number,
-  options: { bold?: boolean; size?: number; color?: string } = {},
-): Row {
-  const cell: CellObject = {
-    value,
-    type: String,
-    fontWeight: options.bold ? 'bold' : undefined,
-    fontSize: options.size ?? 10,
-    textColor: options.color,
-    columnSpan: Math.max(1, columnCount),
-    align: 'left',
-  };
-  return [cell];
-}
-
 function blankRow(): Row {
   return [null];
 }
 
-function tableRows(
-  table: ExportTable,
-): { rows: Row[]; headerIndex: number } {
+/**
+ * One table becomes exactly a header row plus its data rows (and a totals row
+ * when the projection provides one). No titles, school headers, filter lines
+ * or notes are written: the worksheet contains only data and headers, and
+ * the file name carries the report and year instead.
+ */
+function tableRows(table: ExportTable, language: ExportDocument['language']): Row[] {
   const rows: Row[] = [];
-  rows.push(
-    headingRow(table.title, table.columns.length, { bold: true, size: 11 }),
-  );
   const headerCells: Row = table.columns.map((column) => ({
-    value: column.label,
+    value: columnLabel(column, language),
     type: String,
     fontWeight: 'bold',
     backgroundColor: HEADER_FILL,
@@ -144,7 +128,6 @@ function tableRows(
     wrap: true,
   }));
   rows.push(headerCells);
-  const headerIndex = rows.length;
   for (const row of table.rows) rows.push(rowValues(row.cells, table.columns));
   if (table.totals) {
     rows.push(
@@ -162,20 +145,7 @@ function tableRows(
       }),
     );
   }
-  if (table.note) {
-    rows.push([
-      {
-        value: table.note,
-        type: String,
-        fontStyle: 'italic',
-        textColor: NOTE_TEXT,
-        columnSpan: Math.max(1, table.columns.length),
-        wrap: true,
-      },
-    ]);
-  }
-  rows.push(blankRow());
-  return { rows, headerIndex };
+  return rows;
 }
 
 /** Build the workbook sheet data consumed by `write-excel-file/browser`. */
@@ -186,56 +156,11 @@ export function buildWorkbookSheets(document: ExportDocument): Sheet<Blob>[] {
       ...sheet.tables.map((table) => table.columns.length),
     );
     const rows: Row[] = [];
-    rows.push(
-      headingRow(document.schoolName, columnCount, { bold: true, size: 14 }),
-    );
-    const unitParts = [
-      document.nssUnitNumber ? `NSS Unit ${document.nssUnitNumber}` : '',
-      document.programmeOfficerName
-        ? `Programme Officer: ${document.programmeOfficerName}`
-        : '',
-    ].filter(Boolean);
-    if (unitParts.length) rows.push(headingRow(unitParts.join(' · '), columnCount));
-    rows.push(
-      headingRow(sheet.title, columnCount, { bold: true, size: 12 }),
-    );
-    rows.push(
-      headingRow(
-        `${document.yearLabel ? `Academic year: ${document.yearLabel} · ` : ''}Generated: ${document.generatedAt.slice(0, 10)}`,
-        columnCount,
-      ),
-    );
-    const filterText =
-      document.filters.length === 0
-        ? 'Filters: none'
-        : `Filters: ${document.filters
-            .map((filter) => `${filter.label}: ${filter.value}`)
-            .join(' · ')}`;
-    rows.push(headingRow(filterText, columnCount, { size: 9 }));
-    if (document.headerNote) {
-      rows.push(headingRow(document.headerNote, columnCount, { size: 9 }));
-    }
-    rows.push(blankRow());
-
-    let firstHeaderIndex = 0;
-    for (const table of sheet.tables) {
-      const result = tableRows(table);
-      if (firstHeaderIndex === 0) firstHeaderIndex = rows.length + result.headerIndex;
-      rows.push(...result.rows);
-    }
-
-    for (const note of sheet.notes) {
-      rows.push([
-        {
-          value: note,
-          type: String,
-          fontStyle: 'italic',
-          textColor: NOTE_TEXT,
-          columnSpan: columnCount,
-          wrap: true,
-        },
-      ]);
-    }
+    sheet.tables.forEach((table, index) => {
+      if (index > 0) rows.push(blankRow());
+      rows.push(...tableRows(table, document.language));
+    });
+    if (rows.length === 0) rows.push(blankRow());
 
     const widestTable = sheet.tables.reduce<ExportTable | null>(
       (widest, table) =>
@@ -251,10 +176,7 @@ export function buildWorkbookSheets(document: ExportDocument): Sheet<Blob>[] {
       sheet: sanitizeSheetName(sheet.name),
       data: rows,
       columns: widths,
-      stickyRowsCount:
-        sheet.tables.length === 1
-          ? firstHeaderIndex
-          : Math.min(firstHeaderIndex, 6),
+      stickyRowsCount: 1,
       stickyColumnsCount: 1,
       showGridLines: false,
     } satisfies Sheet<Blob>;

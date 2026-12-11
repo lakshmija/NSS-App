@@ -9,6 +9,7 @@
  * No DOM, Lit, Dexie or library import belongs here. The module is pure.
  */
 import type { UnitProfile } from '../../domain/settings';
+import type { ReportLanguage } from '../../shared/report-language';
 
 export const EXPORT_FORMATS = ['pdf', 'xlsx'] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
@@ -39,10 +40,23 @@ export type ExportColumnKind =
 
 export interface ExportColumn {
   key: string;
+  /** English label; always used by the PDF renderer (see module note below). */
   label: string;
+  /** Malayalam label for Excel headers when Malayalam support is requested. */
+  labelMl?: string;
   kind: ExportColumnKind;
   /** Preferred Excel width in characters. */
   width?: number;
+}
+
+/** The header text for a column in the requested report language. */
+export function columnLabel(
+  column: ExportColumn,
+  language: ReportLanguage,
+): string {
+  if (language === 'en' || !column.labelMl) return column.label;
+  if (language === 'ml') return column.labelMl;
+  return `${column.label} / ${column.labelMl}`;
 }
 
 export type ExportCellValue = string | number | null;
@@ -83,6 +97,8 @@ export interface ExportDocument {
   headerNote: string;
   yearLabel: string | null;
   filters: readonly ExportFilterLine[];
+  /** Report language chosen for this export; Excel headers follow it. */
+  language: ReportLanguage;
   /** ISO instant; proves when the local file was produced. */
   generatedAt: string;
   sheets: readonly ExportSheet[];
@@ -92,6 +108,8 @@ export interface ExportBuildContext {
   profile: UnitProfile;
   /** ISO instant, passed in so builders stay pure and testable. */
   now: string;
+  /** Report language for Excel headers; defaults to English. */
+  language?: ReportLanguage;
 }
 
 /** Excel worksheet names are limited to 31 characters and avoid `[]:*?/\\`. */
@@ -120,9 +138,11 @@ export function paiseToRupeesValue(paise: number): number {
  *
  * This module stays ASCII-only on purpose: PDF is rendered with jsPDF's
  * built-in Helvetica font, which cannot encode the rupee sign or non-Latin
- * glyphs. Money therefore prints as `Rs`, and dates use fixed English month
- * abbreviations instead of a device locale. Excel keeps the original Unicode
- * text and numeric values.
+ * glyphs. Money therefore prints as `Rs`, dates use fixed English month
+ * abbreviations instead of a device locale, and PDF column headings stay
+ * English even when Malayalam was requested. Excel keeps the original Unicode
+ * text and numeric values, including Malayalam headings, because spreadsheet
+ * apps fall back to a Malayalam-capable font themselves.
  */
 export function formatExportValue(
   value: ExportCellValue,
@@ -193,7 +213,7 @@ export function exportFileName(
 /** Shared header fields; every export repeats the unit identity. */
 export function exportHeader(
   context: ExportBuildContext,
-): Omit<ExportDocument, 'fileNameBase' | 'title' | 'yearLabel' | 'filters' | 'sheets'> {
+): Omit<ExportDocument, 'fileNameBase' | 'title' | 'yearLabel' | 'filters' | 'sheets' | 'language'> {
   return {
     schoolName: context.profile.schoolName.trim() || 'NSS Officer Desk',
     nssUnitNumber: context.profile.nssUnitNumber.trim(),
