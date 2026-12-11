@@ -8,6 +8,8 @@
 import '@fontsource/roboto/latin-400.css';
 import '@fontsource/roboto/latin-500.css';
 import '@fontsource/roboto/latin-700.css';
+import '@fontsource/noto-sans-malayalam/malayalam-400.css';
+import '@fontsource/noto-sans-malayalam/malayalam-700.css';
 import '@material/web/typography/md-typescale-styles.css';
 
 import '@material/web/button/filled-button.js';

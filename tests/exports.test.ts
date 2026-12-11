@@ -53,7 +53,11 @@ import {
   sanitizeSheetName,
   type ExportDocument,
 } from '../src/features/exports/export-document';
-import { renderPdf } from '../src/features/exports/export-pdf';
+import {
+  documentNeedsRaster,
+  needsRasterText,
+  renderPdf,
+} from '../src/features/exports/export-pdf';
 import { renderXlsx } from '../src/features/exports/export-xlsx';
 import { buildWorkbookSheets } from '../src/features/exports/export-workbook';
 
@@ -616,7 +620,7 @@ describe('student-wise attendance export', () => {
     expect(malayalam.language).toBe('ml');
     expect(columnLabel(summary.columns[5]!, 'ml')).toBe('പ്രവർത്തന മണിക്കൂർ');
     expect(columnLabel(summary.columns[0]!, 'both')).toBe('Student / വിദ്യാർത്ഥി');
-    // PDF headings stay English regardless of the Excel language.
+    // The stored English label is unchanged; renderers localise via labelMl.
     expect(summary.columns[5]!.label).toBe('Activity hours');
     // The workbook's first row is the Malayalam header row, with no other text rows.
     const sheets = buildWorkbookSheets(malayalam);
@@ -857,7 +861,7 @@ describe('spreadsheet worksheet generation', () => {
 describe('binary renderers', () => {
   it('renders a real PDF document with a header and page footer text', async () => {
     const document = buildAnnualProgressExport(actionPlanView(), context)!;
-    const blob = renderPdf(document);
+    const blob = await renderPdf(document);
     expect(blob.type).toBe('application/pdf');
     expect(blob.size).toBeGreaterThan(1_000);
     const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -878,6 +882,45 @@ describe('binary renderers', () => {
     const text = new TextDecoder('latin1').decode(bytes);
     expect(text).toContain('xl/worksheets/sheet1.xml');
     expect(text).toContain('xl/workbook.xml');
+  });
+});
+
+describe('Malayalam PDF text detection', () => {
+  it('flags Malayalam and the rupee sign but not WinAnsi punctuation', () => {
+    expect(needsRasterText('പ്രവർത്തനം')).toBe(true);
+    expect(needsRasterText('₹5,000.00')).toBe(true);
+    expect(needsRasterText('Community Service')).toBe(false);
+    expect(needsRasterText('— Village Cleanup · 2 h')).toBe(false);
+  });
+
+  it('detects raster need from the requested export language and data', () => {
+    const english = buildSessionAttendanceExport(reportsView(), context)!;
+    expect(documentNeedsRaster(english)).toBe(false);
+    const malayalam = buildSessionAttendanceExport(reportsView(), {
+      ...context,
+      language: 'both',
+    })!;
+    expect(documentNeedsRaster(malayalam)).toBe(true);
+    // The totals label follows the same language choice in both formats.
+    expect(table(malayalam, 'Sessions').totals?.cells.date).toBe(
+      'Totals / ആകെത്തുക',
+    );
+    const malayalamOnly = buildSessionAttendanceExport(reportsView(), {
+      ...context,
+      language: 'ml',
+    })!;
+    expect(table(malayalamOnly, 'Sessions').totals?.cells.date).toBe('ആകെത്തുക');
+  });
+
+  it('fails loudly instead of garbling Malayalam when no browser canvas exists', async () => {
+    // Vitest runs in Node: there is no document/canvas, so a Malayalam PDF
+    // must reject (the app shell shows the failure) rather than emit broken
+    // glyphs. The browser path is covered by the Playwright e2e export.
+    const malayalam = buildSessionAttendanceExport(reportsView(), {
+      ...context,
+      language: 'ml',
+    })!;
+    await expect(renderPdf(malayalam)).rejects.toThrow(/Malayalam/);
   });
 });
 

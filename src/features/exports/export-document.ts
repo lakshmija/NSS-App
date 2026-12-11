@@ -40,9 +40,9 @@ export type ExportColumnKind =
 
 export interface ExportColumn {
   key: string;
-  /** English label; always used by the PDF renderer (see module note below). */
+  /** English label; the PDF renderer localises it via `columnLabel`. */
   label: string;
-  /** Malayalam label for Excel headers when Malayalam support is requested. */
+  /** Malayalam label used by both renderers when Malayalam is requested. */
   labelMl?: string;
   kind: ExportColumnKind;
   /** Preferred Excel width in characters. */
@@ -108,7 +108,7 @@ export interface ExportBuildContext {
   profile: UnitProfile;
   /** ISO instant, passed in so builders stay pure and testable. */
   now: string;
-  /** Report language for Excel headers; defaults to English. */
+  /** Report language for export headers; defaults to English. */
   language?: ReportLanguage;
 }
 
@@ -136,13 +136,13 @@ export function paiseToRupeesValue(paise: number): number {
 /**
  * Plain text for PDF cells; spreadsheet rendering uses the raw value.
  *
- * This module stays ASCII-only on purpose: PDF is rendered with jsPDF's
- * built-in Helvetica font, which cannot encode the rupee sign or non-Latin
- * glyphs. Money therefore prints as `Rs`, dates use fixed English month
- * abbreviations instead of a device locale, and PDF column headings stay
- * English even when Malayalam was requested. Excel keeps the original Unicode
- * text and numeric values, including Malayalam headings, because spreadsheet
- * apps fall back to a Malayalam-capable font themselves.
+ * Money therefore prints as `Rs` and dates use fixed English month
+ * abbreviations instead of a device locale in both formats, so a printed
+ * total can never depend on the generating device. Non-Latin text itself
+ * is preserved: Excel keeps the original Unicode, and the PDF renderer
+ * shapes Malayalam runs with the browser canvas (see `export-pdf.ts`)
+ * instead of feeding them to jsPDF's built-in Helvetica, which cannot
+ * encode those glyphs.
  */
 export function formatExportValue(
   value: ExportCellValue,
