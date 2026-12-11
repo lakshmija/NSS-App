@@ -563,21 +563,24 @@ function fallbackFill(section: string): Rgb {
 }
 
 /**
- * Replace a cell's Helvetica-drawn text with canvas-shaped runs. AutoTable
- * has already drawn the (garbled) vector text and laid the cell out from
- * its line count, so repaint the cell fill over it and redraw every line —
- * shaped where needed, vector where not — at AutoTable's own text position.
+ * Draw a cell ourselves (via willDrawCell) instead of letting AutoTable draw
+ * it with Helvetica: replicate AutoTable's fill/border rect, draw every line
+ * at its own text position — canvas-shaped where needed, vector where not —
+ * and return false so AutoTable skips the cell entirely. Repainting over
+ * AutoTable's text instead (the previous approach) left garbled non-Latin
+ * glyphs peeking out at cell borders where they spilled past the repaint.
  */
 function drawRasterCell(
   doc: jsPDF,
   ctx: PdfRenderContext,
   data: CellHookData,
-): void {
+): boolean {
   const cell = data.cell;
   const lines = cell.text;
-  if (!lines.some((line) => needsRasterText(line))) return;
+  if (!lines.some((line) => needsRasterText(line))) return true;
 
-  const inset = Math.max(0.1, doc.getLineWidth() / 2);
+  const lineWidth =
+    typeof cell.styles.lineWidth === 'number' ? cell.styles.lineWidth : 0.15;
   const fill = cell.styles.fillColor;
   if (typeof fill === 'string' && fill !== '') {
     doc.setFillColor(fill);
@@ -585,12 +588,16 @@ function drawRasterCell(
     const [r, g, b] = colorTuple(fill, fallbackFill(cell.section));
     doc.setFillColor(r, g, b);
   }
+  const [lr, lg, lb] = colorTuple(cell.styles.lineColor, [170, 180, 194]);
+  doc.setDrawColor(lr, lg, lb);
+  doc.setLineWidth(lineWidth);
+  const hasFill = fill !== false && fill !== null && fill !== undefined && fill !== '';
   doc.rect(
-    cell.x + inset,
-    cell.y + inset,
-    Math.max(0, cell.width - inset * 2),
-    Math.max(0, cell.height - inset * 2),
-    'F',
+    cell.x,
+    cell.y,
+    cell.width,
+    cell.height,
+    lineWidth > 0 && hasFill ? 'DF' : hasFill ? 'F' : 'S',
   );
 
   const textPos = cell.getTextPos();
@@ -616,6 +623,7 @@ function drawRasterCell(
       maxWidthMm: innerWidth,
     });
   });
+  return false;
 }
 
 function drawTable(
@@ -689,7 +697,7 @@ function drawTable(
       fillColor: [248, 250, 253],
     },
     columnStyles,
-    didDrawCell: (data) => drawRasterCell(doc, ctx, data),
+    willDrawCell: (data) => drawRasterCell(doc, ctx, data),
     didDrawPage: () => {
       const pageNumber = doc.getCurrentPageInfo().pageNumber;
       drawTextLine(
