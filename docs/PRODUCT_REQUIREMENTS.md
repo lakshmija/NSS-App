@@ -364,10 +364,10 @@ exports rebuild the statement from the whole year's ledger even when the
 Finance screen is filtered.
 
 - **Sessions report**: one row per recorded session with exactly Date,
-  Activity, Session (what happened in the session, i.e. the session
-  description), Description (the owning activity's description) and Hours.
-  Sessions are listed directly; the legacy subactivity/main-event breakdown
-  is not shown in reports.
+  Activity, Activity Type (the owning activity's type), Session (what
+  happened in the session, i.e. the session description), Description (the
+  owning activity's description) and Hours. Sessions are listed directly;
+  the legacy subactivity/main-event breakdown is not shown in reports.
 - **Attendance report**: every enrolled student's activity and meeting hours
   with present/absent counts, from the same projections as the dashboard.
 - **Student report** (Students screen): one student's sessions and meetings

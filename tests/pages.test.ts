@@ -1180,15 +1180,17 @@ describe('reports page', () => {
     expect(html).not.toContain('report-export-options');
   });
 
-  it('renders the sessions report with exactly the five session columns', () => {
+  it('renders the sessions report with exactly the six session columns', () => {
     const html = renderReports({ ...baseView, tab: 'sessions' });
     expect(html).toContain('data-testid="session-report-table"');
     expect(html).toContain('Date / തീയതി');
     expect(html).toContain('Activity / പ്രവർത്തനം');
+    expect(html).toContain('Activity type / പ്രവർത്തന തരം');
     expect(html).toContain('Session / സെഷൻ');
     expect(html).toContain('Description / വിവരണം');
     expect(html).toContain('Hours / മണിക്കൂർ');
     expect(html).toContain('Village Cleanup');
+    expect(html).toContain('Community Service');
     expect(html).toContain('2 h');
     expect(html).not.toContain('Main event');
     expect(html).not.toContain('Student marks');

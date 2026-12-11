@@ -660,9 +660,10 @@ export function buildStudentReportExport(
 
 /**
  * The sessions report: one row per recorded session with exactly
- * Date, Activity, Session (what happened in the session), Description
- * (the activity's description) and Hours. No subactivity/main-event
- * breakdown and no attendance counts.
+ * Date, Activity, Activity Type (the owning activity's type), Session
+ * (what happened in the session), Description (the activity's
+ * description) and Hours. No subactivity/main-event breakdown and no
+ * attendance counts.
  */
 export function buildSessionAttendanceExport(
   view: ReportsView,
@@ -675,6 +676,7 @@ export function buildSessionAttendanceExport(
     cells: {
       date: row.session.date,
       activity: row.activity.name,
+      activityType: ACTIVITY_TYPE_LABELS[row.activityType],
       session: row.session.description,
       description: row.activity.description,
       hours: minutesToHoursValue(row.session.minutes),
@@ -704,6 +706,7 @@ export function buildSessionAttendanceExport(
             columns: [
               reportDateColumn('date'),
               reportTextColumn('activity', 'activity', 26),
+              reportTextColumn('activityType', 'activityType', 20),
               reportTextColumn('session', 'session', 30),
               reportTextColumn('description', 'description', 30),
               reportDecimalColumn('hours', 'hours'),

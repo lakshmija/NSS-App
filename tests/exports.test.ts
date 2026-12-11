@@ -630,21 +630,28 @@ describe('student-wise attendance export', () => {
 });
 
 describe('sessions and meetings exports', () => {
-  it('sessions report has exactly Date, Activity, Session, Description, Hours', () => {
+  it('sessions report has exactly Date, Activity, Activity Type, Session, Description, Hours', () => {
     const document = buildSessionAttendanceExport(reportsView(), context)!;
     expect(document.sheets).toHaveLength(1);
     const summary = table(document, 'Sessions');
     expect(summary.columns.map((column) => column.key)).toEqual([
       'date',
       'activity',
+      'activityType',
       'session',
       'description',
       'hours',
     ]);
+    expect(summary.columns[2]?.label).toBe('Activity type');
+    expect(summary.columns[2]?.labelMl).toBe('പ്രവർത്തന തരം');
     expect(summary.rows).toHaveLength(2);
     expect(summary.rows.map((row) => row.cells.activity)).toEqual([
       'Community Outreach',
       'Village Cleanup',
+    ]);
+    expect(summary.rows.map((row) => row.cells.activityType)).toEqual([
+      'Orientation',
+      'Community Service',
     ]);
     expect(summary.totals?.cells.hours).toBe(3);
     expect(JSON.stringify(document)).not.toContain('Subactivity');

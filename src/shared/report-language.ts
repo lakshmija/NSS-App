@@ -34,6 +34,7 @@ export type ReportTextKey =
   | 'financeReport'
   | 'date'
   | 'activity'
+  | 'activityType'
   | 'session'
   | 'description'
   | 'hours'
@@ -98,6 +99,7 @@ const TEXT: Record<ReportTextKey, { en: string; ml: string }> = {
   financeReport: { en: 'Finance', ml: 'ധനകാര്യം' },
   date: { en: 'Date', ml: 'തീയതി' },
   activity: { en: 'Activity', ml: 'പ്രവർത്തനം' },
+  activityType: { en: 'Activity type', ml: 'പ്രവർത്തന തരം' },
   session: { en: 'Session', ml: 'സെഷൻ' },
   description: { en: 'Description', ml: 'വിവരണം' },
   hours: { en: 'Hours', ml: 'മണിക്കൂർ' },
