@@ -711,8 +711,11 @@ pre-base vowel signs land after their consonant.
   bundled `@fontsource/noto-sans-malayalam` 400/700 subsets — the same
   webfont stack the on-screen UI now uses — and embedded into the
   jsPDF/AutoTable layout as transparent ~288 dpi image runs. In table cells
-  the run replaces AutoTable's own text at its computed text position
-  (`didDrawCell` repaint). Other text remains selectable vector Helvetica.
+  AutoTable's own drawing is skipped entirely (`willDrawCell` returns
+  false) and the cell rect plus shaped runs are drawn at AutoTable's
+  computed text position; repainting over its Helvetica text instead left
+  garbled glyphs peeking out at cell borders. Other text remains selectable
+  vector Helvetica.
 - If a document needs shaping but no browser canvas or Malayalam font is
   available, rendering throws and the shell shows the export failure; it
   never emits garbled glyphs or a fake success.
