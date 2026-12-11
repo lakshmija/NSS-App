@@ -25,7 +25,7 @@ export async function downloadExport(
     const blob =
       format === 'xlsx'
         ? await renderXlsx(document)
-        : renderPdf(document);
+        : await renderPdf(document);
     if (!blob || blob.size === 0) {
       return {
         ok: false,

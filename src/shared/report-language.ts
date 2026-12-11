@@ -1,11 +1,12 @@
 /**
  * Report language support: English, Malayalam, or both side by side.
  *
- * The on-screen reports and the Excel exports share these labels so a column
- * heading means the same thing in both places. Excel stores real Unicode text
+ * The on-screen reports and both exports share these labels so a column
+ * heading means the same thing everywhere. Excel stores real Unicode text
  * and spreadsheet apps fall back to a Malayalam-capable font automatically.
- * PDF keeps the English labels: it is rendered with jsPDF's built-in Helvetica
- * font, which cannot encode Malayalam glyphs (see `export-document.ts`).
+ * PDF headings follow the same choice; Malayalam runs are shaped by the
+ * browser canvas and embedded as images because jsPDF's built-in Helvetica
+ * font cannot encode Malayalam glyphs (see `export-pdf.ts`).
  *
  * This module is pure: no DOM, database or framework imports.
  */
@@ -34,6 +35,7 @@ export type ReportTextKey =
   | 'financeReport'
   | 'date'
   | 'activity'
+  | 'activityType'
   | 'session'
   | 'description'
   | 'hours'
@@ -98,6 +100,7 @@ const TEXT: Record<ReportTextKey, { en: string; ml: string }> = {
   financeReport: { en: 'Finance', ml: 'ധനകാര്യം' },
   date: { en: 'Date', ml: 'തീയതി' },
   activity: { en: 'Activity', ml: 'പ്രവർത്തനം' },
+  activityType: { en: 'Activity type', ml: 'പ്രവർത്തന തരം' },
   session: { en: 'Session', ml: 'സെഷൻ' },
   description: { en: 'Description', ml: 'വിവരണം' },
   hours: { en: 'Hours', ml: 'മണിക്കൂർ' },

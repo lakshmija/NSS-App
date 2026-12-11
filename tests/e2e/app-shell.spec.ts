@@ -361,6 +361,9 @@ test('shell loads, action plans persist and the app reopens offline', async ({
     'Health Camp',
   );
   await expect(page.getByTestId('session-report-row')).toContainText(
+    'Community Service',
+  );
+  await expect(page.getByTestId('session-report-row')).toContainText(
     'Cleared the canal bank',
   );
   await page.getByTestId('reports-tab-meetings').click();

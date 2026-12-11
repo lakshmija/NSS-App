@@ -10,10 +10,10 @@
   color-scheme: light;
 
   /* Reference typeface ---------------------------------------------------- */
-  --md-ref-typeface-brand: "Roboto", system-ui, -apple-system, "Segoe UI",
-    sans-serif;
-  --md-ref-typeface-plain: "Roboto", system-ui, -apple-system, "Segoe UI",
-    sans-serif;
+  --md-ref-typeface-brand: "Roboto", "Noto Sans Malayalam", system-ui,
+    -apple-system, "Segoe UI", sans-serif;
+  --md-ref-typeface-plain: "Roboto", "Noto Sans Malayalam", system-ui,
+    -apple-system, "Segoe UI", sans-serif;
   --md-ref-typeface-weight-regular: 400;
   --md-ref-typeface-weight-medium: 500;
   --md-ref-typeface-weight-bold: 700;

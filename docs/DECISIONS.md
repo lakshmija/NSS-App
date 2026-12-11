@@ -692,6 +692,45 @@ ADR-028.
 
 ---
 
+## ADR-030 - Malayalam PDF exports are canvas-shaped, and PDF headings follow the report language
+
+**Context:** ADR-026 documented that PDF could not render Malayalam with
+jsPDF's built-in Helvetica, so PDF headings stayed English and non-Latin
+names (school, officer, students, activities) were garbled if present. The
+officer reports Malayalam PDF export as still broken. Embedding a Unicode
+TTF alone does not fix it: verified experimentally, jsPDF maps code points
+directly to glyphs with no complex-script shaping, so conjuncts split and
+pre-base vowel signs land after their consonant.
+
+**Decision:**
+
+- PDF column headings and totals labels follow the chosen report language
+  (`columnLabel`), exactly as Excel already did.
+- Runs containing characters Helvetica/WinAnsi cannot encode are shaped by
+  the browser canvas (which applies Malayalam shaping) using the locally
+  bundled `@fontsource/noto-sans-malayalam` 400/700 subsets — the same
+  webfont stack the on-screen UI now uses — and embedded into the
+  jsPDF/AutoTable layout as transparent ~288 dpi image runs. In table cells
+  the run replaces AutoTable's own text at its computed text position
+  (`didDrawCell` repaint). Other text remains selectable vector Helvetica.
+- If a document needs shaping but no browser canvas or Malayalam font is
+  available, rendering throws and the shell shows the export failure; it
+  never emits garbled glyphs or a fake success.
+- Money (`Rs`) and date (`DD MMM YYYY`) formatting are unchanged in both
+  formats, and the 2 MiB `dist` budget from ADR-026 is unchanged: the two
+  font subsets add ~114 KiB of precache and the build stays within budget.
+
+**Consequences:** Malayalam runs in a PDF are images, not selectable/searchable
+text (English text remains selectable), and Malayalam PDFs are somewhat
+larger. Excel behaviour is unchanged apart from totals labels now following
+the chosen language there too.
+
+**Status:** Accepted and implemented after `1.0.0` on
+`fix/malayalam-pdf-export`; supersedes the PDF limitation in ADR-026 (its
+library and bundle-budget decisions stand).
+
+---
+
 ## Assumptions to validate with the officer
 
 1. Academic-year labels and start/end dates are supplied, not inferred from a

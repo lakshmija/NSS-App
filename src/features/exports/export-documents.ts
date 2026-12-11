@@ -70,7 +70,7 @@ function money(key: string, label: string): ExportColumn {
   return { key, label, kind: 'paise', width: 15 };
 }
 
-/** A report column whose English label (for PDF) and Malayalam label (for Excel) share one key. */
+/** A report column whose English label and Malayalam label share one key. */
 function reportColumn(
   key: string,
   textKey: ReportTextKey,
@@ -108,6 +108,11 @@ function reportMoneyColumn(key: string, textKey: ReportTextKey): ExportColumn {
 
 function date(key: string, label: string): ExportColumn {
   return { key, label, kind: 'date', width: 14 };
+}
+
+/** The totals-row label in the requested export language (English by default). */
+function totalsLabel(context: ExportBuildContext): string {
+  return reportText('totals', context.language ?? 'en');
 }
 
 function yearFilters(view: { selectedYear: { label: string } | null }): ExportFilterLine[] {
@@ -197,7 +202,7 @@ export function buildAnnualProgressExport(
       'remainingHours',
       'overTargetHours',
     ],
-    { type: 'Totals' },
+    { type: totalsLabel(context) },
   );
 
   const definitionRows: ExportRow[] = progress.definitionProgress.map((entry) => ({
@@ -226,7 +231,7 @@ export function buildAnnualProgressExport(
       'meetingHours',
       'remainingHours',
     ],
-    { name: 'Totals' },
+    { name: totalsLabel(context) },
   );
 
   const tables: ExportTable[] = [
@@ -408,7 +413,7 @@ export function buildActivityRegisterExport(
   const totalMinutes = view.sessions.reduce((sum, session) => sum + session.minutes, 0);
   const sessionTotals: ExportRow = {
     cells: {
-      date: reportText('totals', 'en'),
+      date: totalsLabel(context),
       hours: minutesToHoursValue(totalMinutes),
     },
   };
@@ -511,7 +516,7 @@ export function buildStudentHoursExport(
 
   const totals: ExportRow = {
     cells: {
-      name: reportText('totals', 'en'),
+      name: totalsLabel(context),
       enrollment: `${report.rows.length} students`,
       activityHours: minutesToHoursValue(report.totals.activityMinutes),
       activityPresent: report.totals.activityPresentCount,
@@ -575,7 +580,7 @@ export function buildStudentReportExport(
   }));
   const sessionTotals: ExportRow = {
     cells: {
-      date: 'Totals',
+      date: totalsLabel(context),
       hours: minutesToHoursValue(report.totals.activityMinutes),
     },
   };
@@ -591,7 +596,7 @@ export function buildStudentReportExport(
   }));
   const meetingTotals: ExportRow = {
     cells: {
-      date: 'Totals',
+      date: totalsLabel(context),
       hours: minutesToHoursValue(report.totals.meetingMinutes),
     },
   };
@@ -660,9 +665,10 @@ export function buildStudentReportExport(
 
 /**
  * The sessions report: one row per recorded session with exactly
- * Date, Activity, Session (what happened in the session), Description
- * (the activity's description) and Hours. No subactivity/main-event
- * breakdown and no attendance counts.
+ * Date, Activity, Activity Type (the owning activity's type), Session
+ * (what happened in the session), Description (the activity's
+ * description) and Hours. No subactivity/main-event breakdown and no
+ * attendance counts.
  */
 export function buildSessionAttendanceExport(
   view: ReportsView,
@@ -675,6 +681,7 @@ export function buildSessionAttendanceExport(
     cells: {
       date: row.session.date,
       activity: row.activity.name,
+      activityType: ACTIVITY_TYPE_LABELS[row.activityType],
       session: row.session.description,
       description: row.activity.description,
       hours: minutesToHoursValue(row.session.minutes),
@@ -684,7 +691,7 @@ export function buildSessionAttendanceExport(
   const totalMinutes = report.rows.reduce((sum, row) => sum + row.session.minutes, 0);
   const totals: ExportRow = {
     cells: {
-      date: reportText('totals', 'en'),
+      date: totalsLabel(context),
       hours: minutesToHoursValue(totalMinutes),
     },
   };
@@ -704,6 +711,7 @@ export function buildSessionAttendanceExport(
             columns: [
               reportDateColumn('date'),
               reportTextColumn('activity', 'activity', 26),
+              reportTextColumn('activityType', 'activityType', 20),
               reportTextColumn('session', 'session', 30),
               reportTextColumn('description', 'description', 30),
               reportDecimalColumn('hours', 'hours'),
@@ -744,7 +752,7 @@ export function buildMeetingAttendanceExport(
   );
   const totals: ExportRow = {
     cells: {
-      date: reportText('totals', 'en'),
+      date: totalsLabel(context),
       hours: minutesToHoursValue(totalMinutes),
       present: report.totals.present,
       absent: report.totals.absent,
@@ -910,7 +918,7 @@ export function buildFinancialStatementExport(
     'net',
     'entries',
   ]);
-  categoryTotals.cells.category = 'Totals';
+  categoryTotals.cells.category = totalsLabel(context);
 
   const entryRows: ExportRow[] = statement.rows.map(({ transaction, state }) => {
     const activity = transaction.activityId
@@ -941,7 +949,7 @@ export function buildFinancialStatementExport(
     };
   });
   const entryTotals = numericTotals(entryRows, ['amount'], {
-    date: 'Totals',
+    date: totalsLabel(context),
   });
 
   return baseDocument(context, {

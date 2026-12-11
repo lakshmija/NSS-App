@@ -364,10 +364,10 @@ exports rebuild the statement from the whole year's ledger even when the
 Finance screen is filtered.
 
 - **Sessions report**: one row per recorded session with exactly Date,
-  Activity, Session (what happened in the session, i.e. the session
-  description), Description (the owning activity's description) and Hours.
-  Sessions are listed directly; the legacy subactivity/main-event breakdown
-  is not shown in reports.
+  Activity, Activity Type (the owning activity's type), Session (what
+  happened in the session, i.e. the session description), Description (the
+  owning activity's description) and Hours. Sessions are listed directly;
+  the legacy subactivity/main-event breakdown is not shown in reports.
 - **Attendance report**: every enrolled student's activity and meeting hours
   with present/absent counts, from the same projections as the dashboard.
 - **Student report** (Students screen): one student's sessions and meetings
@@ -382,10 +382,14 @@ Finance screen is filtered.
 
 ### Language and Excel formatting
 
-- Reports and Excel support **English, Malayalam (മലയാളം), or both** via a
-  language choice on the Reports screen and student report. Excel column
-  headings follow the choice; PDF headings stay English because PDF rendering
-  uses jsPDF's built-in Helvetica font, which cannot encode Malayalam glyphs.
+- Reports and both exports support **English, Malayalam (മലയാളം), or both**
+  via a language choice on the Reports screen and student report. Column
+  headings (and totals labels) follow the choice in Excel and PDF alike.
+  PDF rendering uses jsPDF's built-in Helvetica for ordinary text, which
+  cannot encode or shape Malayalam, so Malayalam runs are shaped by the
+  browser canvas with the locally bundled Noto Sans Malayalam font and
+  embedded as image runs (see ADR-030); if that shaping is unavailable the
+  export fails instead of emitting garbled glyphs.
 - Excel worksheets contain **only the header row and data rows** (plus a
   totals row where the projection provides one): no school/title headers,
   generated/filter lines or notes. The file name carries the report and year.

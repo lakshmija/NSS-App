@@ -1,4 +1,7 @@
-import type { AcademicYear } from '../../domain/action-plan';
+import {
+  ACTIVITY_TYPE_LABELS,
+  type AcademicYear,
+} from '../../domain/action-plan';
 import type { Activity } from '../../domain/activity';
 import type { ExpenseCategory, FinancialStatement } from '../../domain/finance';
 import type { FinancialTransaction } from '../../domain/finance';
@@ -93,6 +96,7 @@ function sessionsTab(view: ReportsView): string {
           <tr>
             <th scope="col">${escapeHtml(reportText('date', lang))}</th>
             <th scope="col">${escapeHtml(reportText('activity', lang))}</th>
+            <th scope="col">${escapeHtml(reportText('activityType', lang))}</th>
             <th scope="col">${escapeHtml(reportText('session', lang))}</th>
             <th scope="col">${escapeHtml(reportText('description', lang))}</th>
             <th scope="col">${escapeHtml(reportText('hours', lang))}</th>
@@ -105,6 +109,7 @@ function sessionsTab(view: ReportsView): string {
               <tr data-testid="session-report-row" data-session-id="${row.session.id}">
                 <td>${formatDateOnly(row.session.date)}</td>
                 <td>${escapeHtml(row.activity.name)}</td>
+                <td>${escapeHtml(ACTIVITY_TYPE_LABELS[row.activityType])}</td>
                 <td>${escapeHtml(row.session.description)}</td>
                 <td>${escapeHtml(row.activity.description)}</td>
                 <td>${formatMinutesAsHours(row.session.minutes)}</td>
@@ -116,6 +121,7 @@ function sessionsTab(view: ReportsView): string {
           <tr>
             <th scope="row">${escapeHtml(reportText('totals', lang))}</th>
             <td>${report.rows.length} ${escapeHtml(reportText('sessions', lang))}</td>
+            <td></td>
             <td></td>
             <td></td>
             <td>${formatMinutesAsHours(totalMinutes)}</td>

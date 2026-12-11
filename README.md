@@ -21,10 +21,10 @@ a phone.
 > Export a student report by batch/stream and choose optional column groups without
 > changing totals.
 >
-> PDF text uses ASCII-safe `Rs` money and fixed English dates because jsPDF's
-> built-in font cannot render the rupee sign or non-Latin names; use the Excel
-> export when a name must keep its original script. No export data leaves the
-> device. Backup files are versioned JSON snapshots that validate before restore
+> PDF money uses ASCII-safe `Rs` and fixed English dates for consistency, but
+> Malayalam headings and names render correctly in PDF as well as Excel
+> (shaped by the browser canvas with the bundled Malayalam font). No export
+> data leaves the device. Backup files are versioned JSON snapshots that validate before restore
 > and are integrity-checked before anything is written; no backup data leaves the
 > device.
 

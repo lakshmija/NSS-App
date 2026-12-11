@@ -316,11 +316,18 @@ deploy, host, publish or configure any external service without approval.
   no gridlines. No screenshot or image-based cell is exported.
 - Reports have no filters or export options: every report and export is the
   complete current (active) academic year. Report columns carry an English
-  label plus an optional Malayalam label (`labelMl`); Excel renders the chosen
-  language (`src/shared/report-language.ts`), PDF always renders English.
-- PDF text is ASCII-safe (`Rs` for money, `DD MMM YYYY` dates) because jsPDF's
-  built-in Helvetica cannot encode `₹` or non-Latin glyphs. Excel preserves full
-  Unicode text and numeric values, including Malayalam headings.
+  label plus an optional Malayalam label (`labelMl`); both renderers localise
+  headings and totals labels with the chosen language
+  (`src/shared/report-language.ts`).
+- PDF money/dates stay ASCII-safe (`Rs`, `DD MMM YYYY`) for device-independent
+  formatting. For text itself, jsPDF's built-in Helvetica stays vector for
+  WinAnsi text; runs it cannot encode (Malayalam, `₹`, …) are shaped by the
+  browser canvas with the locally bundled Noto Sans Malayalam webfont and
+  embedded as ~288 dpi transparent image runs over the jsPDF/AutoTable layout
+  (`src/features/exports/export-pdf.ts`, ADR-030). Embedding a Unicode TTF in
+  jsPDF alone is not sufficient: jsPDF maps code points to glyphs with no
+  complex-script shaping. Excel preserves full Unicode text and numeric
+  values, including Malayalam headings.
 - Generation and download failures are returned to the shell and shown in a
   snackbar; a failed export never reports success.
 - Do not add an export library that loads code, fonts or templates from a CDN.
